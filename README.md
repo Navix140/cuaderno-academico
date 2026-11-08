@@ -112,7 +112,7 @@ Prototipo funcional (versión 0.1.0). El código está organizado para poder agr
 
 ## Autor
 
-Jerónimo Castro Muñoz — Código estudiantil: 01260371024
+Jerónimo Castro Muñoz 
 
 ## Licencia
 
