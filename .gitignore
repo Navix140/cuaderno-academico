@@ -1,0 +1,23 @@
+# Dependencias
+node_modules/
+
+# Resultado de compilar (se genera con `npm run build`)
+dist/
+
+# Variables de entorno y secretos (este proyecto no los usa, pero nunca deben subirse)
+.env
+.env.*
+!.env.example
+
+# Registros
+*.log
+npm-debug.log*
+
+# Editores y sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Copias de seguridad locales
+_respaldo/
