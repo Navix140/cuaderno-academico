@@ -3,6 +3,9 @@ import {
   Plus, Trash2, X, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, BookOpen,
   CalendarDays, LayoutGrid, Pencil, ArrowLeft, Sparkles
 } from "lucide-react";
+import { MESES, isoLocal, parseIsoLocal, fmtFechaLarga } from "./lib/fechas.js";
+import { uid, TIPOS_EVENTO, PRIORIDADES, SEED_MATERIAS, NOTA_MAX, limitar, sanitizarMaterias, sanitizarEventos } from "./lib/datos.js";
+import { calcularMateria } from "./lib/calculos.js";
 
 /* ============================================================
    TOKENS — paleta "libro de calificaciones"
@@ -40,140 +43,10 @@ const ESTADOS = {
   imposible: { label: "Ya no es posible aprobar", fg: C.graphite, bg: C.graphiteBg },
 };
 
-const TIPOS_EVENTO = ["Examen", "Parcial", "Quiz", "Taller", "Trabajo", "Proyecto", "Entrega", "Presentación", "Tarea", "Otro"];
-const PRIORIDADES = ["Alta", "Media", "Baja"];
 const PRIORIDAD_COLOR = { Alta: C.red, Media: C.highlight, Baja: C.pine };
 const DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
-const MESES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 
-const uid = () => Math.random().toString(36).slice(2, 10);
-const pad = (n) => String(n).padStart(2, "0");
-const isoLocal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const parseIsoLocal = (iso) => {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d);
-};
 const todayIso = isoLocal(new Date());
-const fmtFechaLarga = (iso) => {
-  const [y, m, d] = iso.split("-").map(Number);
-  const dt = new Date(y, m - 1, d);
-  return `${dt.getDate()} de ${MESES[dt.getMonth()].toLowerCase()}`;
-};
-
-const SEED_MATERIAS = [
-  {
-    id: uid(),
-    nombre: "Cálculo Integral",
-    notaMinima: 3.0,
-    evaluaciones: [
-      { id: uid(), nombre: "Parcial 1", porcentaje: 30, nota: 3.5 },
-      { id: uid(), nombre: "Parcial 2", porcentaje: 30, nota: "" },
-      { id: uid(), nombre: "Final", porcentaje: 40, nota: "" },
-    ],
-  },
-];
-
-/* ============================================================
-   DATOS GUARDADOS — validación defensiva
-   ============================================================ */
-const NOTA_MAX = 5;
-const limitar = (n, min, max) => Math.min(max, Math.max(min, n));
-const esTexto = (v) => typeof v === "string";
-const comoNumero = (v) => (v === "" || v === null || v === undefined ? NaN : Number(v));
-const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
-
-// Devuelve una lista segura de materias, o null si lo guardado no tiene forma de lista.
-function sanitizarMaterias(lista) {
-  if (!Array.isArray(lista)) return null;
-  return lista
-    .filter((m) => m && typeof m === "object" && esTexto(m.nombre))
-    .map((m) => {
-      const minima = comoNumero(m.notaMinima);
-      return {
-        id: esTexto(m.id) && m.id ? m.id : uid(),
-        nombre: m.nombre,
-        notaMinima: Number.isFinite(minima) ? limitar(minima, 0, NOTA_MAX) : 3.0,
-        evaluaciones: (Array.isArray(m.evaluaciones) ? m.evaluaciones : [])
-          .filter((e) => e && typeof e === "object")
-          .map((e) => {
-            const p = comoNumero(e.porcentaje);
-            const n = comoNumero(e.nota);
-            return {
-              id: esTexto(e.id) && e.id ? e.id : uid(),
-              nombre: esTexto(e.nombre) ? e.nombre : "",
-              porcentaje: Number.isFinite(p) ? limitar(p, 0, 100) : 0,
-              nota: Number.isFinite(n) ? limitar(n, 0, NOTA_MAX) : "",
-            };
-          }),
-      };
-    });
-}
-
-// Devuelve una lista segura de eventos, o null si lo guardado no tiene forma de lista.
-function sanitizarEventos(lista) {
-  if (!Array.isArray(lista)) return null;
-  return lista
-    .filter((e) => e && typeof e === "object" && esTexto(e.titulo) && esTexto(e.fecha) && FECHA_ISO.test(e.fecha))
-    .map((e) => ({
-      id: esTexto(e.id) && e.id ? e.id : uid(),
-      titulo: e.titulo,
-      fecha: e.fecha,
-      hora: esTexto(e.hora) ? e.hora : "",
-      tipo: TIPOS_EVENTO.includes(e.tipo) ? e.tipo : "Otro",
-      prioridad: PRIORIDADES.includes(e.prioridad) ? e.prioridad : "Media",
-      descripcion: esTexto(e.descripcion) ? e.descripcion : "",
-    }));
-}
-
-/* ============================================================
-   CÁLCULOS — puros, sin efectos secundarios
-   ============================================================ */
-function calcularMateria(materia) {
-  const evals = Array.isArray(materia.evaluaciones) ? materia.evaluaciones : [];
-  const porcentajeTotal = evals.reduce((s, e) => s + Number(e.porcentaje || 0), 0);
-  const evaluadas = evals.filter((e) => e.nota !== "" && e.nota !== null && e.nota !== undefined);
-  const porcentajeEvaluado = evaluadas.reduce((s, e) => s + Number(e.porcentaje || 0), 0);
-  const notaAcumulada = evaluadas.reduce((s, e) => s + Number(e.nota) * (Number(e.porcentaje) / 100), 0);
-  const porcentajePendiente = Math.max(0, 100 - porcentajeEvaluado);
-
-  let distribucionMsg = null;
-  let distribucionOk = true;
-  if (evals.length > 0) {
-    if (porcentajeTotal < 100) {
-      distribucionMsg = `Falta distribuir el ${(100 - porcentajeTotal).toFixed(0)}%.`;
-      distribucionOk = false;
-    } else if (porcentajeTotal > 100) {
-      distribucionMsg = `La distribución supera el 100% (lleva ${porcentajeTotal.toFixed(0)}%).`;
-      distribucionOk = false;
-    } else {
-      distribucionMsg = "Distribución completa.";
-    }
-  }
-
-  let estadoKey = "sin_datos";
-  let notaNecesaria = null;
-  if (evals.length > 0) {
-    if (porcentajePendiente <= 0) {
-      estadoKey = notaAcumulada >= materia.notaMinima - 0.001 ? "aprobada" : "imposible";
-    } else if (evaluadas.length > 0 && notaAcumulada >= materia.notaMinima - 0.001) {
-      // La nota mínima ya está asegurada: lo que falta solo puede sumar.
-      estadoKey = "aprobada";
-    } else {
-      const maxPosible = notaAcumulada + (porcentajePendiente / 100) * 5;
-      if (maxPosible < materia.notaMinima - 0.001) {
-        estadoKey = "imposible";
-      } else {
-        const necesaria = (materia.notaMinima - notaAcumulada) / (porcentajePendiente / 100);
-        notaNecesaria = Math.max(0, necesaria);
-        if (notaNecesaria <= 3) estadoKey = "bien";
-        else if (notaNecesaria <= 4) estadoKey = "mejorar";
-        else estadoKey = "riesgo";
-      }
-    }
-  }
-
-  return { porcentajeTotal, porcentajeEvaluado, porcentajePendiente, notaAcumulada, notaNecesaria, estadoKey, distribucionMsg, distribucionOk };
-}
 
 /* ============================================================
    ELEMENTOS COMPARTIDOS
