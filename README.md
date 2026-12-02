@@ -2,6 +2,8 @@
 
 Aplicación web para estudiantes que permite **calcular las notas de cada materia** y **organizar las actividades académicas en un calendario**. Es un prototipo frontend: funciona completamente en el navegador, sin backend ni base de datos.
 
+**Demo en línea:** <https://cuaderno-academico.vercel.app>
+
 ## Objetivo
 
 Que cada estudiante pueda adaptar la aplicación a la forma en que le califican cada materia, entender con claridad qué necesita para aprobar y organizar sus próximos exámenes, trabajos y entregas.
@@ -24,7 +26,16 @@ Que cada estudiante pueda adaptar la aplicación a la forma en que le califican 
 - Vista mensual con navegación entre meses.
 - Crear, ver, editar y eliminar eventos con título, fecha, hora opcional, tipo, prioridad y descripción opcional.
 - Tipos de evento: Examen, Parcial, Quiz, Taller, Trabajo, Proyecto, Entrega, Presentación, Tarea y Otro.
-- Panel del día seleccionado con todos sus eventos; si no hay ninguno, lo indica.
+- Panel del día seleccionado con todos sus eventos («Hoy», «Mañana» o el día de la semana); si no hay ninguno, lo indica.
+- Vista **Agenda**: lista cronológica de lo próximo, agrupada por día, con opción de incluir los eventos anteriores.
+- El «hoy» se actualiza solo al pasar la medianoche o al volver a la pestaña.
+
+### Uso en celular
+
+- Barra de navegación inferior y botón flotante «+» para la acción principal de cada sección (en escritorio se mantiene la navegación superior).
+- Zonas táctiles de al menos 44 px y campos de 16 px para evitar el zoom automático de Safari en iPhone.
+- La tabla de evaluaciones se convierte en tarjetas con etiquetas visibles.
+- Colores de texto ajustados para un contraste mínimo de 4.5:1 y foco visible con teclado.
 
 ### Inicio
 
@@ -53,6 +64,7 @@ Que cada estudiante pueda adaptar la aplicación a la forma en que le califican 
 - [Vite](https://vite.dev/) 6
 - [Tailwind CSS](https://tailwindcss.com/) 3
 - [lucide-react](https://lucide.dev/) (íconos)
+- [Vitest](https://vitest.dev/), jsdom y Testing Library (pruebas, solo desarrollo)
 - Tipografías Inter y Source Serif 4 (Google Fonts)
 
 ## Requisitos
@@ -77,9 +89,14 @@ Abre la dirección que aparece en la terminal (normalmente <http://localhost:517
 Otros comandos:
 
 ```bash
+npm run test      # ejecuta las pruebas automáticas (vitest)
 npm run build     # genera la versión de producción en la carpeta dist/
 npm run preview   # sirve localmente la versión generada con build
 ```
+
+## Pruebas
+
+Las pruebas usan [Vitest](https://vitest.dev/), jsdom y Testing Library. Cubren los cálculos y estados de las materias, la validación de datos guardados, las fechas (incluido el cambio de día a medianoche) y los flujos principales de la interfaz. Como jsdom no aplica CSS, el diseño responsivo (tamaños, desbordes, barra inferior) se revisa a mano o en un navegador real.
 
 ## Estructura de carpetas
 
@@ -87,15 +104,24 @@ npm run preview   # sirve localmente la versión generada con build
 cuaderno-academico/
 ├── index.html               # Página de entrada y carga de tipografías
 ├── package.json             # Dependencias y comandos
-├── vite.config.js           # Configuración de Vite
+├── vite.config.js           # Configuración de Vite y de las pruebas
 ├── tailwind.config.js       # Configuración de Tailwind
 ├── postcss.config.js        # Configuración de PostCSS
 ├── LICENSE                  # Licencia MIT
 ├── README.md
+├── public/
+│   └── favicon.svg          # Ícono de la pestaña
 └── src/
-    ├── main.jsx             # Punto de entrada de React
-    ├── index.css            # Activa Tailwind
-    └── cuaderno_academico.jsx   # Aplicación completa (Inicio, Notas y Calendario)
+    ├── main.jsx                 # Punto de entrada de React
+    ├── index.css                # Activa Tailwind
+    ├── cuaderno_academico.jsx   # Interfaz (Inicio, Notas y Calendario)
+    ├── cuaderno_academico.test.jsx  # Pruebas de interfaz
+    └── lib/
+        ├── calculos.js          # Cálculo de notas y estados (puro)
+        ├── datos.js             # Modelo de datos y validación de lo guardado
+        ├── fechas.js            # Utilidades de fechas
+        ├── useHoy.js            # «Hoy» que se actualiza a medianoche
+        └── *.test.js            # Pruebas de lógica
 ```
 
 ## Datos y configuración

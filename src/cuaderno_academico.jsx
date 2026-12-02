@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Plus, Trash2, X, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, BookOpen,
   CalendarDays, LayoutGrid, Pencil, ArrowLeft, Sparkles
 } from "lucide-react";
-import { MESES, isoLocal, parseIsoLocal, fmtFechaLarga } from "./lib/fechas.js";
-import { uid, TIPOS_EVENTO, PRIORIDADES, SEED_MATERIAS, NOTA_MAX, limitar, sanitizarMaterias, sanitizarEventos } from "./lib/datos.js";
+import { MESES, isoLocal, parseIsoLocal, fmtFechaLarga, diasEntre, etiquetaDia } from "./lib/fechas.js";
+import { useHoy } from "./lib/useHoy.js";
+import { uid, TIPOS_EVENTO, PRIORIDADES, SEED_MATERIAS, NOTA_MAX, limitar, comoNumero, sanitizarMaterias, sanitizarEventos } from "./lib/datos.js";
 import { calcularMateria } from "./lib/calculos.js";
 
 /* ============================================================
@@ -19,18 +20,19 @@ const C = {
   ruleSoft: "#D6DBC9",
   pine: "#2F5D45",
   highlight: "#C98A2C",
+  highlightText: "#85570F",
   white: "#FBFAF5",
-  green: "#3E8E5B",
+  green: "#2D6B45",
   greenBg: "#E4EFE3",
-  yellow: "#B98A22",
+  yellow: "#7A5A0C",
   yellowBg: "#F3EAD3",
-  red: "#B4503F",
+  red: "#9A3F2F",
   redBg: "#F2E0DA",
-  blue: "#3A6EA5",
+  blue: "#2B5C92",
   blueBg: "#DFE7EF",
   graphite: "#4A4A46",
   graphiteBg: "#E2E0DA",
-  slate: "#8B9186",
+  slate: "#5C6357",
   slateBg: "#E7E5DC",
 };
 
@@ -46,7 +48,6 @@ const ESTADOS = {
 const PRIORIDAD_COLOR = { Alta: C.red, Media: C.highlight, Baja: C.pine };
 const DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 
-const todayIso = isoLocal(new Date());
 
 /* ============================================================
    ELEMENTOS COMPARTIDOS
@@ -72,27 +73,43 @@ function BarraProgreso({ evaluado }) {
   );
 }
 
-function BotonPrimario({ children, onClick, style, type = "button" }) {
+function BotonPrimario({ children, onClick, style, type = "button", className = "" }) {
   return (
     <button
       type={type}
       onClick={onClick}
       style={{ background: C.pine, color: C.white, fontFamily: "Inter, sans-serif", ...style }}
-      className="inline-flex items-center gap-1.5 rounded-sm px-3.5 py-2 text-sm font-medium hover:opacity-90 transition-opacity"
+      className={`inline-flex items-center justify-center gap-1.5 rounded-sm px-3.5 py-2 text-sm font-medium hover:opacity-90 transition-opacity max-sm:min-h-[44px] ${className}`}
     >
       {children}
     </button>
   );
 }
 
-function BotonSecundario({ children, onClick, style }) {
+function BotonSecundario({ children, onClick, style, className = "" }) {
   return (
     <button
       onClick={onClick}
       style={{ color: C.ink, border: `1px solid ${C.rule}`, fontFamily: "Inter, sans-serif", ...style }}
-      className="inline-flex items-center gap-1.5 rounded-sm px-3.5 py-2 text-sm font-medium hover:bg-black/[0.03] transition-colors"
+      className={`inline-flex items-center justify-center gap-1.5 rounded-sm px-3.5 py-2 text-sm font-medium hover:bg-black/[0.03] transition-colors max-sm:min-h-[44px] ${className}`}
     >
       {children}
+    </button>
+  );
+}
+
+// Botón de acción principal flotante: solo en móvil (en escritorio la acción está en la cabecera).
+function Fab({ label, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      style={{ background: C.pine, color: C.white, bottom: "calc(4.5rem + env(safe-area-inset-bottom))" }}
+      className="sm:hidden fixed right-4 z-30 inline-flex items-center justify-center rounded-full w-14 h-14 shadow-lg active:opacity-90"
+    >
+      <Plus size={24} />
     </button>
   );
 }
@@ -141,7 +158,7 @@ function MateriaCard({ materia, onOpen, onDelete }) {
           onClick={(e) => { e.stopPropagation(); confirmar ? onDelete(materia.id) : setConfirmar(true); }}
           onMouseLeave={() => setConfirmar(false)}
           style={{ color: confirmar ? C.red : C.slate }}
-          className="shrink-0 p-1 hover:opacity-70"
+          className="shrink-0 inline-flex items-center justify-center p-1 hover:opacity-70 max-sm:w-11 max-sm:h-11 max-sm:-mt-2 max-sm:-mr-2"
           title="Eliminar materia"
           aria-label="Eliminar materia"
         >
@@ -172,40 +189,78 @@ function MateriaCard({ materia, onOpen, onDelete }) {
    NOTAS — fila de evaluación (editable)
    ============================================================ */
 function EvaluacionRow({ ev, onChange, onDelete }) {
+  const etiqueta = { color: C.inkSoft, fontFamily: "Inter, sans-serif" };
   return (
-    <div style={{ borderBottom: `1px solid ${C.ruleSoft}` }} className="evaluation-row grid grid-cols-12 gap-2 py-2.5 items-center">
+    <div style={{ borderBottom: `1px solid ${C.ruleSoft}` }} className="grid grid-cols-12 gap-x-2 gap-y-2 py-3 items-end sm:items-center">
       <input
         style={inputStyle}
-        className="col-span-5 rounded-sm px-2 py-1.5 text-sm"
+        className="col-span-12 sm:col-span-5 rounded-sm px-2 py-1.5 text-sm max-sm:min-h-[44px]"
         aria-label="Nombre de la evaluación"
         value={ev.nombre}
         onChange={(e) => onChange({ ...ev, nombre: e.target.value })}
         placeholder="Nombre"
       />
-      <div className="col-span-3 flex items-center gap-1">
+      <div className="col-span-5 sm:col-span-3">
+        <span style={etiqueta} className="sm:hidden block text-xs font-medium mb-1" aria-hidden="true">Porcentaje</span>
+        <div className="flex items-center gap-1">
+          <input
+            style={inputStyle}
+            type="number" min={0} max={100} step={1}
+            className="w-full rounded-sm px-2 py-1.5 text-sm tabular-nums max-sm:min-h-[44px]"
+            aria-label="Porcentaje de la evaluación"
+            value={ev.porcentaje}
+            onChange={(e) => onChange({ ...ev, porcentaje: e.target.value === "" ? 0 : limitar(Number(e.target.value), 0, 100) })}
+          />
+          <span style={etiqueta} className="text-sm">%</span>
+        </div>
+      </div>
+      <div className="col-span-5 sm:col-span-3">
+        <span style={etiqueta} className="sm:hidden block text-xs font-medium mb-1" aria-hidden="true">Nota</span>
         <input
           style={inputStyle}
-          type="number" min={0} max={100} step={1}
-          className="w-full rounded-sm px-2 py-1.5 text-sm tabular-nums"
-          aria-label="Porcentaje de la evaluación"
-          value={ev.porcentaje}
-          onChange={(e) => onChange({ ...ev, porcentaje: e.target.value === "" ? 0 : limitar(Number(e.target.value), 0, 100) })}
+          type="number" min={0} max={5} step={0.1}
+          className="w-full rounded-sm px-2 py-1.5 text-sm tabular-nums max-sm:min-h-[44px]"
+          aria-label="Nota de la evaluación"
+          value={ev.nota}
+          onChange={(e) => onChange({ ...ev, nota: e.target.value === "" ? "" : limitar(Number(e.target.value), 0, NOTA_MAX) })}
+          placeholder="—"
         />
-        <span style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm">%</span>
       </div>
-      <input
-        style={inputStyle}
-        type="number" min={0} max={5} step={0.1}
-        className="col-span-3 rounded-sm px-2 py-1.5 text-sm tabular-nums"
-        aria-label="Nota de la evaluación"
-        value={ev.nota}
-        onChange={(e) => onChange({ ...ev, nota: e.target.value === "" ? "" : limitar(Number(e.target.value), 0, NOTA_MAX) })}
-        placeholder="—"
-      />
-      <button onClick={onDelete} aria-label="Eliminar evaluación" style={{ color: C.slate }} className="col-span-1 flex justify-end" title="Eliminar evaluación">
-        <Trash2 size={15} style={{ color: C.slate }} />
+      <button
+        onClick={onDelete}
+        aria-label="Eliminar evaluación"
+        title="Eliminar evaluación"
+        style={{ color: C.slate }}
+        className="col-span-2 sm:col-span-1 justify-self-end inline-flex items-center justify-center p-1 hover:opacity-70 max-sm:w-11 max-sm:h-11"
+      >
+        <Trash2 size={16} />
       </button>
     </div>
+  );
+}
+
+// Nota mínima: permite vaciar el campo mientras se escribe sin guardar un 0 por accidente.
+function CampoNotaMinima({ valor, onCommit }) {
+  const [texto, setTexto] = useState(String(valor));
+  const alCambiar = (e) => {
+    const bruto = e.target.value;
+    setTexto(bruto);
+    const n = comoNumero(bruto);
+    if (!Number.isFinite(n)) return; // vacío o incompleto: no se guarda nada todavía
+    const v = limitar(n, 0, NOTA_MAX);
+    if (v !== n) setTexto(String(v));
+    onCommit(v);
+  };
+  const alSalir = () => setTexto(String(valor)); // restaura el último valor válido
+  return (
+    <input
+      style={inputStyle}
+      type="number" min={0} max={5} step={0.1}
+      className="w-24 rounded-sm px-2 py-1.5 text-sm tabular-nums max-sm:min-h-[44px]"
+      value={texto}
+      onChange={alCambiar}
+      onBlur={alSalir}
+    />
   );
 }
 
@@ -230,7 +285,7 @@ function MateriaDetalle({ materia, onUpdate, onBack }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <button onClick={onBack} style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="inline-flex items-center gap-1.5 text-sm w-fit">
+      <button onClick={onBack} style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="inline-flex items-center gap-1.5 text-sm w-fit max-sm:min-h-[44px]">
         <ArrowLeft size={15} /> Volver a materias
       </button>
 
@@ -241,13 +296,7 @@ function MateriaDetalle({ materia, onUpdate, onBack }) {
         </div>
         <div className="flex items-end gap-3">
           <Campo label="Nota mínima para aprobar">
-            <input
-              style={inputStyle}
-              type="number" min={0} max={5} step={0.1}
-              className="w-24 rounded-sm px-2 py-1.5 text-sm tabular-nums"
-              value={materia.notaMinima}
-              onChange={(e) => onUpdate({ ...materia, notaMinima: Math.min(5, Math.max(0, Number(e.target.value))) })}
-            />
+            <CampoNotaMinima valor={materia.notaMinima} onCommit={(v) => onUpdate({ ...materia, notaMinima: v })} />
           </Campo>
         </div>
       </div>
@@ -260,7 +309,7 @@ function MateriaDetalle({ materia, onUpdate, onBack }) {
         <Resumen label="Necesitas" valor={calc.notaNecesaria !== null ? calc.notaNecesaria.toFixed(2) : "—"} />
       </div>
       {calc.distribucionMsg && (
-        <p style={{ color: calc.distribucionOk ? C.green : C.highlight, fontFamily: "Inter, sans-serif" }} className="text-sm -mt-3">
+        <p style={{ color: calc.distribucionOk ? C.green : C.highlightText, fontFamily: "Inter, sans-serif" }} className="text-sm -mt-3">
           {calc.distribucionMsg}
         </p>
       )}
@@ -269,7 +318,7 @@ function MateriaDetalle({ materia, onUpdate, onBack }) {
       <div>
         <div className="flex items-center justify-between mb-2">
           <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg">Evaluaciones</h3>
-          <BotonSecundario onClick={agregarEvaluacion}><Plus size={15} /> Agregar evaluación</BotonSecundario>
+          <BotonSecundario className="max-sm:hidden" onClick={agregarEvaluacion}><Plus size={15} /> Agregar evaluación</BotonSecundario>
         </div>
         {materia.evaluaciones.length === 0 ? (
           <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm py-6 text-center border rounded-sm" >
@@ -277,7 +326,7 @@ function MateriaDetalle({ materia, onUpdate, onBack }) {
           </p>
         ) : (
           <div>
-            <div style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="grid grid-cols-12 gap-2 text-xs font-medium pb-1">
+            <div style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="hidden sm:grid grid-cols-12 gap-2 text-xs font-medium pb-1">
               <span className="col-span-5">Evaluación</span>
               <span className="col-span-3">Porcentaje</span>
               <span className="col-span-3">Nota</span>
@@ -319,6 +368,8 @@ function MateriaDetalle({ materia, onUpdate, onBack }) {
           <p style={{ color: C.slate, fontFamily: "Inter, sans-serif" }} className="text-xs mt-3">Esto es solo un ensayo — no modifica tus notas reales.</p>
         </div>
       )}
+
+      <Fab label="Agregar evaluación" onClick={agregarEvaluacion} />
     </div>
   );
 }
@@ -362,15 +413,15 @@ function NotasModule({ materias, setMaterias, focoInicial }) {
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between">
         <h2 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-2xl">Notas</h2>
-        {!creando && <BotonPrimario onClick={() => setCreando(true)}><Plus size={16} /> Nueva materia</BotonPrimario>}
+        {!creando && <BotonPrimario className="max-sm:hidden" onClick={() => setCreando(true)}><Plus size={16} /> Nueva materia</BotonPrimario>}
       </div>
 
       {creando && (
-        <div style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm p-3 flex items-center gap-2">
+        <div style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm p-3 flex flex-wrap items-center gap-2">
           <input
             autoFocus
             style={inputStyle}
-            className="flex-1 rounded-sm px-3 py-2 text-sm"
+            className="flex-1 min-w-full sm:min-w-0 rounded-sm px-3 py-2 text-sm max-sm:min-h-[44px]"
             placeholder="Nombre de la materia (ej. Cálculo Integral)"
             value={nuevoNombre}
             onChange={(e) => setNuevoNombre(e.target.value)}
@@ -392,6 +443,8 @@ function NotasModule({ materias, setMaterias, focoInicial }) {
           ))}
         </div>
       )}
+
+      {!creando && <Fab label="Nueva materia" onClick={() => setCreando(true)} />}
     </div>
   );
 }
@@ -411,37 +464,37 @@ function EventoModal({ inicial, onSave, onClose }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(32,40,31,0.45)" }} onClick={onClose}>
       <div
         style={{ background: C.paper, border: `1px solid ${C.rule}` }}
-        className="rounded-sm w-full max-w-md p-5 flex flex-col gap-3 max-h-[90vh] overflow-y-auto"
+        className="rounded-sm w-full max-w-md p-5 flex flex-col gap-3 modal-caja overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
           <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg">
             {inicial.id ? "Editar evento" : "Nuevo evento"}
           </h3>
-          <button onClick={onClose} aria-label="Cerrar" style={{ color: C.slate }}><X size={18} /></button>
+          <button onClick={onClose} aria-label="Cerrar" style={{ color: C.slate }} className="inline-flex items-center justify-center max-sm:w-11 max-sm:h-11 max-sm:-mr-2"><X size={18} /></button>
         </div>
 
         <Campo label="Título">
-          <input style={inputStyle} className="w-full rounded-sm px-3 py-2 text-sm" value={form.titulo} onChange={(e) => set("titulo", e.target.value)} placeholder="Ej. Parcial de Cálculo" />
+          <input style={inputStyle} className="w-full rounded-sm px-3 py-2 text-sm max-sm:min-h-[44px]" value={form.titulo} onChange={(e) => set("titulo", e.target.value)} placeholder="Ej. Parcial de Cálculo" />
         </Campo>
 
         <div className="grid grid-cols-2 gap-3">
           <Campo label="Fecha">
-            <input style={inputStyle} type="date" className="w-full rounded-sm px-3 py-2 text-sm" value={form.fecha} onChange={(e) => set("fecha", e.target.value)} />
+            <input style={inputStyle} type="date" className="w-full rounded-sm px-3 py-2 text-sm max-sm:min-h-[44px]" value={form.fecha} onChange={(e) => set("fecha", e.target.value)} />
           </Campo>
           <Campo label="Hora (opcional)">
-            <input style={inputStyle} type="time" className="w-full rounded-sm px-3 py-2 text-sm" value={form.hora || ""} onChange={(e) => set("hora", e.target.value)} />
+            <input style={inputStyle} type="time" className="w-full rounded-sm px-3 py-2 text-sm max-sm:min-h-[44px]" value={form.hora || ""} onChange={(e) => set("hora", e.target.value)} />
           </Campo>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <Campo label="Tipo">
-            <select style={inputStyle} className="w-full rounded-sm px-3 py-2 text-sm" value={form.tipo} onChange={(e) => set("tipo", e.target.value)}>
+            <select style={inputStyle} className="w-full rounded-sm px-3 py-2 text-sm max-sm:min-h-[44px]" value={form.tipo} onChange={(e) => set("tipo", e.target.value)}>
               {TIPOS_EVENTO.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           </Campo>
           <Campo label="Prioridad">
-            <select style={inputStyle} className="w-full rounded-sm px-3 py-2 text-sm" value={form.prioridad} onChange={(e) => set("prioridad", e.target.value)}>
+            <select style={inputStyle} className="w-full rounded-sm px-3 py-2 text-sm max-sm:min-h-[44px]" value={form.prioridad} onChange={(e) => set("prioridad", e.target.value)}>
               {PRIORIDADES.map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
           </Campo>
@@ -475,11 +528,43 @@ function EventoModal({ inicial, onSave, onClose }) {
 /* ============================================================
    MÓDULO CALENDARIO
    ============================================================ */
+function EventoItem({ e, confirmando, onToggleConfirmar, onEdit, onDelete }) {
+  const fuente = { fontFamily: "Inter, sans-serif" };
+  return (
+    <div style={{ borderLeft: `3px solid ${PRIORIDAD_COLOR[e.prioridad]}`, background: C.paperDark }} className="rounded-sm p-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p style={{ color: C.ink, ...fuente }} className="text-sm font-medium break-words">{e.titulo}</p>
+          <p style={{ color: C.inkSoft, ...fuente }} className="text-xs mt-0.5">
+            {e.tipo}{e.hora ? ` · ${e.hora}` : ""}
+          </p>
+          {e.descripcion && <p style={{ color: C.inkSoft, ...fuente }} className="text-xs mt-1 break-words">{e.descripcion}</p>}
+        </div>
+        <div className="flex shrink-0">
+          <button onClick={onEdit} aria-label="Editar evento" style={{ color: C.slate }} className="inline-flex items-center justify-center p-1.5 hover:opacity-70 max-sm:w-11 max-sm:h-11"><Pencil size={15} /></button>
+          <button onClick={onToggleConfirmar} aria-label="Eliminar evento" style={{ color: confirmando ? C.red : C.slate }} className="inline-flex items-center justify-center p-1.5 hover:opacity-70 max-sm:w-11 max-sm:h-11"><Trash2 size={15} /></button>
+        </div>
+      </div>
+      {confirmando && (
+        <div className="flex items-center gap-3 mt-1">
+          <span style={{ color: C.red, ...fuente }} className="text-xs">¿Eliminar?</span>
+          <button onClick={onDelete} style={{ color: C.red, ...fuente }} className="text-xs font-medium underline px-2 py-2 max-sm:min-h-[44px]">Sí</button>
+          <button onClick={onToggleConfirmar} style={{ color: C.inkSoft, ...fuente }} className="text-xs underline px-2 py-2 max-sm:min-h-[44px]">No</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CalendarioModule({ eventos, setEventos, diaInicial }) {
+  const hoy = useHoy();
   const [cursor, setCursor] = useState(diaInicial ? parseIsoLocal(diaInicial) : new Date());
-  const [diaSeleccionado, setDiaSeleccionado] = useState(diaInicial || todayIso);
+  const [diaSeleccionado, setDiaSeleccionado] = useState(diaInicial || hoy);
+  const [vista, setVista] = useState("mes"); // "mes" | "agenda"
+  const [verAnteriores, setVerAnteriores] = useState(false);
   const [modal, setModal] = useState(null); // {id?, ...} | null
   const [confirmarId, setConfirmarId] = useState(null);
+  const panelRef = useRef(null);
 
   const year = cursor.getFullYear();
   const month = cursor.getMonth();
@@ -496,8 +581,23 @@ function CalendarioModule({ eventos, setEventos, diaInicial }) {
     return arr;
   }, [year, month]);
 
-  const eventosPorDia = (iso) => eventos.filter((e) => e.fecha === iso).sort((a, b) => (a.hora || "").localeCompare(b.hora || ""));
+  const porHoraYTitulo = (a, b) => (a.hora || "").localeCompare(b.hora || "") || a.titulo.localeCompare(b.titulo);
+  const eventosPorDia = (iso) => eventos.filter((e) => e.fecha === iso).sort(porHoraYTitulo);
 
+  // Agenda: lista cronológica agrupada por día.
+  const grupos = useMemo(() => {
+    const visibles = eventos
+      .filter((e) => verAnteriores || e.fecha >= hoy)
+      .sort((a, b) => a.fecha.localeCompare(b.fecha) || porHoraYTitulo(a, b));
+    const mapa = new Map();
+    for (const e of visibles) {
+      if (!mapa.has(e.fecha)) mapa.set(e.fecha, []);
+      mapa.get(e.fecha).push(e);
+    }
+    return [...mapa.entries()];
+  }, [eventos, hoy, verAnteriores]);
+
+  const nuevoEvento = (fecha) => setModal({ titulo: "", fecha, hora: "", tipo: "Examen", prioridad: "Media", descripcion: "" });
   const guardarEvento = (form) => {
     if (form.id) setEventos(eventos.map((e) => (e.id === form.id ? form : e)));
     else setEventos([...eventos, { ...form, id: uid() }]);
@@ -505,99 +605,143 @@ function CalendarioModule({ eventos, setEventos, diaInicial }) {
   };
   const eliminarEvento = (id) => { setEventos(eventos.filter((e) => e.id !== id)); setConfirmarId(null); };
 
+  // En pantallas angostas el detalle queda debajo del mes: si no se ve, lo acercamos.
+  const seleccionarDia = (iso) => {
+    setDiaSeleccionado(iso);
+    if (!window.matchMedia?.("(max-width: 1023px)")?.matches) return;
+    const el = panelRef.current;
+    if (!el) return;
+    const sinMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)")?.matches;
+    if (el.getBoundingClientRect().top > window.innerHeight - 200) {
+      el.scrollIntoView?.({ block: "nearest", behavior: sinMovimiento ? "auto" : "smooth" });
+    }
+  };
+
   const eventosDelDia = eventosPorDia(diaSeleccionado);
+  const tituloDia = etiquetaDia(diaSeleccionado, hoy);
+  const etiquetaCorta = tituloDia === "Hoy" || tituloDia === "Mañana";
+  const itemProps = (e) => ({
+    e,
+    confirmando: confirmarId === e.id,
+    onToggleConfirmar: () => setConfirmarId(confirmarId === e.id ? null : e.id),
+    onEdit: () => setModal(e),
+    onDelete: () => eliminarEvento(e.id),
+  });
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <h2 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-2xl">Calendario</h2>
-        <BotonPrimario onClick={() => setModal({ titulo: "", fecha: diaSeleccionado, hora: "", tipo: "Examen", prioridad: "Media", descripcion: "" })}>
-          <Plus size={16} /> Nuevo evento
-        </BotonPrimario>
+        <div className="flex items-center gap-3">
+          <div role="group" aria-label="Vista del calendario" style={{ border: `1px solid ${C.rule}`, background: C.white }} className="inline-flex rounded-sm p-0.5">
+            {[["mes", "Mes"], ["agenda", "Agenda"]].map(([id, label]) => (
+              <button
+                key={id}
+                aria-pressed={vista === id}
+                onClick={() => setVista(id)}
+                style={{ background: vista === id ? C.pine : "transparent", color: vista === id ? C.white : C.inkSoft, fontFamily: "Inter, sans-serif" }}
+                className="rounded-sm px-3.5 py-1.5 text-sm font-medium transition-colors max-sm:min-h-[44px]"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <BotonPrimario className="max-sm:hidden" onClick={() => nuevoEvento(diaSeleccionado)}>
+            <Plus size={16} /> Nuevo evento
+          </BotonPrimario>
+        </div>
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-5">
-        {/* Grid del mes */}
-        <div style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm p-4 flex-1">
-          <div className="flex items-center justify-between mb-3">
-            <button onClick={() => setCursor(new Date(year, month - 1, 1))} aria-label="Mes anterior" style={{ color: C.inkSoft }} className="p-1 hover:opacity-70"><ChevronLeft size={18} /></button>
-            <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg">{MESES[month]} {year}</h3>
-            <button onClick={() => setCursor(new Date(year, month + 1, 1))} aria-label="Mes siguiente" style={{ color: C.inkSoft }} className="p-1 hover:opacity-70"><ChevronRight size={18} /></button>
+      {vista === "mes" ? (
+        <div className="flex flex-col lg:flex-row gap-5">
+          {/* Grid del mes */}
+          <div style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm p-4 flex-1">
+            <div className="flex items-center justify-between mb-3">
+              <button onClick={() => setCursor(new Date(year, month - 1, 1))} aria-label="Mes anterior" style={{ color: C.inkSoft }} className="inline-flex items-center justify-center w-11 h-11 -ml-2 hover:opacity-70"><ChevronLeft size={20} /></button>
+              <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg">{MESES[month]} {year}</h3>
+              <button onClick={() => setCursor(new Date(year, month + 1, 1))} aria-label="Mes siguiente" style={{ color: C.inkSoft }} className="inline-flex items-center justify-center w-11 h-11 -mr-2 hover:opacity-70"><ChevronRight size={20} /></button>
+            </div>
+
+            <div style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="grid grid-cols-7 text-xs font-medium mb-1">
+              {DIAS_SEMANA.map((d) => <div key={d} className="text-center py-1">{d}</div>)}
+            </div>
+
+            <div className="grid grid-cols-7 gap-1">
+              {celdas.map(({ date, iso, current }) => {
+                const evs = eventosPorDia(iso);
+                const seleccionado = iso === diaSeleccionado;
+                const esHoy = iso === hoy;
+                return (
+                  <button
+                    key={iso}
+                    onClick={() => seleccionarDia(iso)}
+                    aria-pressed={seleccionado}
+                    aria-label={`${fmtFechaLarga(iso)}${evs.length ? `, ${evs.length} ${evs.length === 1 ? "evento" : "eventos"}` : ""}`}
+                    style={{
+                      background: seleccionado ? C.pine : "transparent",
+                      border: esHoy && !seleccionado ? `1px solid ${C.pine}` : "1px solid transparent",
+                      opacity: current ? 1 : 0.5,
+                      minHeight: 64,
+                    }}
+                    className="rounded-sm p-1.5 flex flex-col items-start text-left hover:bg-black/[0.04] transition-colors"
+                  >
+                    <span style={{ color: seleccionado ? C.white : C.ink, fontFamily: "Inter, sans-serif" }} className={`text-xs tabular-nums ${esHoy ? "font-bold" : "font-medium"}`}>{date.getDate()}</span>
+                    <div className="flex flex-wrap gap-0.5 mt-1">
+                      {evs.slice(0, 3).map((e) => (
+                        <span key={e.id} style={{ background: seleccionado ? C.white : PRIORIDAD_COLOR[e.prioridad] }} className="w-1.5 h-1.5 rounded-full" />
+                      ))}
+                      {evs.length > 3 && <span style={{ color: seleccionado ? C.white : C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-[10px]">+{evs.length - 3}</span>}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="grid grid-cols-7 text-xs font-medium mb-1">
-            {DIAS_SEMANA.map((d) => <div key={d} className="text-center py-1">{d}</div>)}
-          </div>
-
-          <div className="grid grid-cols-7 gap-1">
-            {celdas.map(({ date, iso, current }) => {
-              const evs = eventosPorDia(iso);
-              const seleccionado = iso === diaSeleccionado;
-              const esHoy = iso === todayIso;
-              return (
-                <button
-                  key={iso}
-                  onClick={() => setDiaSeleccionado(iso)}
-                  style={{
-                    background: seleccionado ? C.pine : "transparent",
-                    border: esHoy && !seleccionado ? `1px solid ${C.pine}` : "1px solid transparent",
-                    opacity: current ? 1 : 0.35,
-                    minHeight: 64,
-                  }}
-                  className="rounded-sm p-1.5 flex flex-col items-start text-left hover:bg-black/[0.04] transition-colors"
-                >
-                  <span style={{ color: seleccionado ? C.white : C.ink, fontFamily: "Inter, sans-serif" }} className="text-xs font-medium tabular-nums">{date.getDate()}</span>
-                  <div className="flex flex-wrap gap-0.5 mt-1">
-                    {evs.slice(0, 3).map((e) => (
-                      <span key={e.id} style={{ background: seleccionado ? C.white : PRIORIDAD_COLOR[e.prioridad] }} className="w-1.5 h-1.5 rounded-full" />
-                    ))}
-                    {evs.length > 3 && <span style={{ color: seleccionado ? C.white : C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-[10px]">+{evs.length - 3}</span>}
-                  </div>
-                </button>
-              );
-            })}
+          {/* Panel del día */}
+          <div ref={panelRef} style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm p-4 w-full lg:w-80 shrink-0">
+            <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg first-letter:uppercase">{tituloDia}</h3>
+            <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className={`text-xs mb-3 ${etiquetaCorta ? "" : "hidden"}`}>{fmtFechaLarga(diaSeleccionado)}</p>
+            {!etiquetaCorta && <div className="mb-3" />}
+            {eventosDelDia.length === 0 ? (
+              <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm">No tienes actividades programadas.</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {eventosDelDia.map((e) => <EventoItem key={e.id} {...itemProps(e)} />)}
+              </div>
+            )}
           </div>
         </div>
-
-        {/* Panel del día */}
-        <div style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm p-4 w-full lg:w-80 shrink-0">
-          <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg mb-3 capitalize">{fmtFechaLarga(diaSeleccionado)}</h3>
-          {eventosDelDia.length === 0 ? (
-            <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm">No tienes actividades programadas.</p>
+      ) : (
+        <div style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm p-4 flex flex-col gap-4">
+          <label style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="inline-flex items-center gap-2 text-sm w-fit max-sm:min-h-[44px]">
+            <input type="checkbox" checked={verAnteriores} onChange={(e) => setVerAnteriores(e.target.checked)} style={{ accentColor: C.pine }} className="w-4 h-4" />
+            Mostrar también los anteriores
+          </label>
+          {grupos.length === 0 ? (
+            <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm py-4 text-center">
+              {eventos.length === 0 ? "Todavía no tienes eventos programados." : "No tienes actividades próximas."}
+            </p>
           ) : (
-            <div className="flex flex-col gap-2">
-              {eventosDelDia.map((e) => (
-                <div key={e.id} style={{ borderLeft: `3px solid ${PRIORIDAD_COLOR[e.prioridad]}`, background: C.paperDark }} className="rounded-sm p-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p style={{ color: C.ink, fontFamily: "Inter, sans-serif" }} className="text-sm font-medium">{e.titulo}</p>
-                      <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-xs mt-0.5">
-                        {e.tipo}{e.hora ? ` · ${e.hora}` : ""}
-                      </p>
-                      {e.descripcion && <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-xs mt-1">{e.descripcion}</p>}
-                    </div>
-                    <div className="flex gap-1 shrink-0">
-                      <button onClick={() => setModal(e)} aria-label="Editar evento" style={{ color: C.slate }} className="p-1 hover:opacity-70"><Pencil size={13} /></button>
-                      <button onClick={() => setConfirmarId(confirmarId === e.id ? null : e.id)} aria-label="Eliminar evento" style={{ color: confirmarId === e.id ? C.red : C.slate }} className="p-1 hover:opacity-70"><Trash2 size={13} /></button>
-                    </div>
-                  </div>
-                  {confirmarId === e.id && (
-                    <div className="flex items-center gap-2 mt-2">
-                      <span style={{ color: C.red, fontFamily: "Inter, sans-serif" }} className="text-xs">¿Eliminar?</span>
-                      <button onClick={() => eliminarEvento(e.id)} style={{ color: C.red, fontFamily: "Inter, sans-serif" }} className="text-xs font-medium underline">Sí</button>
-                      <button onClick={() => setConfirmarId(null)} style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-xs underline">No</button>
-                    </div>
-                  )}
+            grupos.map(([fecha, lista]) => (
+              <section key={fecha} aria-label={etiquetaDia(fecha, hoy)}>
+                <h3 style={{ fontFamily: "'Source Serif 4', serif", color: fecha === hoy ? C.pine : C.ink }} className="text-base mb-2 first-letter:uppercase">
+                  {etiquetaDia(fecha, hoy)}
+                </h3>
+                <div className="flex flex-col gap-2">
+                  {lista.map((e) => <EventoItem key={e.id} {...itemProps(e)} />)}
                 </div>
-              ))}
-            </div>
+              </section>
+            ))
           )}
         </div>
-      </div>
+      )}
 
       {modal && (
         <EventoModal inicial={modal} onSave={guardarEvento} onClose={() => setModal(null)} />
       )}
+
+      <Fab label="Nuevo evento" onClick={() => nuevoEvento(diaSeleccionado)} />
     </div>
   );
 }
@@ -668,13 +812,15 @@ function GuiaUso({ abierta, onToggle }) {
 const ORDEN_ESTADO = { imposible: 0, riesgo: 1, mejorar: 2, sin_datos: 3, bien: 4, aprobada: 5 };
 
 function Dashboard({ materias, eventos, setTab, irAMateria, irAFecha }) {
+  const hoy = useHoy();
+  const cuando = (iso) => { const d = diasEntre(hoy, iso); return d === 0 ? "Hoy" : d === 1 ? "Mañana" : fmtFechaLarga(iso); };
   const conCalculo = materias
     .map((m) => ({ ...m, calc: calcularMateria(m) }))
     .sort((a, b) => ORDEN_ESTADO[a.calc.estadoKey] - ORDEN_ESTADO[b.calc.estadoKey]);
   const materiasDestacadas = conCalculo.slice(0, 4);
 
   const proximos = eventos
-    .filter((e) => e.fecha >= todayIso)
+    .filter((e) => e.fecha >= hoy)
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.hora || "").localeCompare(b.hora || ""))
     .slice(0, 5);
 
@@ -728,7 +874,7 @@ function Dashboard({ materias, eventos, setTab, irAMateria, irAFecha }) {
               <button
                 onClick={() => setTab("notas")}
                 style={{ color: C.pine, fontFamily: "Inter, sans-serif", borderTop: `1px solid ${C.ruleSoft}` }}
-                className="text-sm font-medium text-left px-4 py-2.5 hover:opacity-80"
+                className="text-sm font-medium text-left px-4 py-2.5 max-sm:py-3.5 hover:opacity-80"
               >
                 Ver todas tus materias →
               </button>
@@ -769,14 +915,14 @@ function Dashboard({ materias, eventos, setTab, irAMateria, irAFecha }) {
                       <p style={{ color: C.ink, fontFamily: "Inter, sans-serif" }} className="text-sm font-medium truncate">{e.titulo}</p>
                       <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-xs mt-0.5">{e.tipo}{e.hora ? ` · ${e.hora}` : ""}</p>
                     </div>
-                    <span style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-xs shrink-0 capitalize">{fmtFechaLarga(e.fecha)}</span>
+                    <span style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-xs shrink-0">{cuando(e.fecha)}</span>
                   </button>
                 ))}
               </div>
               <button
                 onClick={() => setTab("calendario")}
                 style={{ color: C.pine, fontFamily: "Inter, sans-serif", borderTop: `1px solid ${C.ruleSoft}` }}
-                className="text-sm font-medium text-left px-4 py-2.5 hover:opacity-80"
+                className="text-sm font-medium text-left px-4 py-2.5 max-sm:py-3.5 hover:opacity-80"
               >
                 Ver calendario completo →
               </button>
@@ -826,6 +972,12 @@ export default function App() {
 
   const irAMateria = (id) => { setFocoMateriaId(id); setTab("notas"); };
   const irAFecha = (iso) => { setFocoFecha(iso); setTab("calendario"); };
+  const irATab = (id) => { setFocoMateriaId(null); setFocoFecha(null); setTab(id); };
+
+  // Al cambiar de sección empezamos arriba (en móvil se conservaba el scroll anterior).
+  useEffect(() => {
+    try { window.scrollTo({ top: 0 }); } catch { /* entornos sin scroll */ }
+  }, [tab]);
 
   useEffect(() => {
     try {
@@ -861,35 +1013,34 @@ export default function App() {
         html, body, #root { min-height: 100%; margin: 0; }
         html, body { background: ${C.paper}; }
         *, *::before, *::after { box-sizing: border-box; }
-        body { min-width: 320px; overflow-x: hidden; }
+        body { min-width: 320px; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
         button, input, select, textarea { font: inherit; }
         .tabular-nums { font-variant-numeric: tabular-nums; }
         .app-header-inner, .app-main { width: min(100% - 2rem, 1152px); }
-        .app-nav { display: flex; }
-        @media (max-width: 640px) {
-          .app-header-inner { padding-top: 0.75rem; padding-bottom: 0.75rem; }
-          .app-nav { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-          .app-nav button { justify-content: center; padding-left: 0.5rem; padding-right: 0.5rem; }
-          .app-main { width: min(100% - 1.5rem, 1152px); padding-top: 1.5rem; padding-bottom: 2rem; }
-          .evaluation-row { grid-template-columns: minmax(0, 1fr) auto !important; }
-          .evaluation-row > input:first-child { grid-column: 1 / -1 !important; }
-          .evaluation-row > div { grid-column: 1 !important; }
-          .evaluation-row > input:nth-of-type(2) { grid-column: 2 !important; }
-          .evaluation-row > button { grid-column: 1 / -1 !important; justify-content: flex-start; }
+        .modal-caja { max-height: 90vh; max-height: 90dvh; }
+        :focus-visible { outline: 2px solid ${C.pine}; outline-offset: 2px; }
+        @media (max-width: 639px) {
+          .app-header-inner, .app-main { width: min(100% - 1.5rem, 1152px); }
+          /* 16 px evita el zoom automático de Safari en iPhone al enfocar un campo */
+          input:not([type="range"]):not([type="checkbox"]), select, textarea { font-size: 16px !important; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
         }
       `}</style>
 
-      <header style={{ borderBottom: `1px solid ${C.rule}`, background: C.paper }} className="sticky top-0 z-10">
-        <div className="app-header-inner mx-auto px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+      <header style={{ borderBottom: `1px solid ${C.rule}`, background: C.paper, paddingTop: "env(safe-area-inset-top)" }} className="sticky top-0 z-10">
+        <div className="app-header-inner mx-auto px-5 py-4 max-sm:py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span style={{ background: C.pine }} className="w-2 h-2 rounded-full inline-block" />
             <h1 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-xl">Cuaderno</h1>
           </div>
-          <nav className="app-nav items-center gap-1">
+          <nav aria-label="Principal" className="hidden sm:flex items-center gap-1">
             {NAV.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
-                onClick={() => { setFocoMateriaId(null); setFocoFecha(null); setTab(id); }}
+                onClick={() => irATab(id)}
+                aria-current={tab === id ? "page" : undefined}
                 style={{
                   color: tab === id ? C.white : C.inkSoft,
                   background: tab === id ? C.pine : "transparent",
@@ -904,7 +1055,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="app-main mx-auto px-5 py-8">
+      <main className="app-main mx-auto px-5 py-8 max-sm:pt-6 max-sm:pb-40">
         <ErrorBoundary key={tab} onVolver={() => setTab("inicio")}>
           {!loaded ? (
             <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm">Cargando…</p>
@@ -917,6 +1068,30 @@ export default function App() {
           )}
         </ErrorBoundary>
       </main>
+
+      <nav
+        aria-label="Navegación inferior"
+        style={{ background: C.paper, borderTop: `1px solid ${C.rule}`, paddingBottom: "env(safe-area-inset-bottom)" }}
+        className="sm:hidden fixed bottom-0 inset-x-0 z-20 grid grid-cols-3"
+      >
+        {NAV.map(({ id, label, icon: Icon }) => {
+          const activo = tab === id;
+          return (
+            <button
+              key={id}
+              onClick={() => irATab(id)}
+              aria-current={activo ? "page" : undefined}
+              style={{ fontFamily: "Inter, sans-serif", color: activo ? C.pine : C.inkSoft }}
+              className="flex flex-col items-center justify-center gap-0.5 min-h-[60px] text-xs font-medium"
+            >
+              <span style={{ background: activo ? C.pine : "transparent", color: activo ? C.white : C.inkSoft }} className="rounded-full px-5 py-1 transition-colors">
+                <Icon size={20} />
+              </span>
+              {label}
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

@@ -5,14 +5,18 @@ import App from "./cuaderno_academico.jsx";
 
 const CLAVE = "cuaderno-academico";
 const guardado = () => JSON.parse(localStorage.getItem(CLAVE));
-const nav = (nombre) => fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${nombre}$`) }));
+const nav = (nombre) => fireEvent.click(screen.getAllByRole("button", { name: new RegExp(`^${nombre}$`) })[0]);
+const boton = (nombre) => screen.getAllByRole("button", { name: nombre })[0];
 
 async function abrirApp() {
   render(<App />);
   await screen.findByText("Bienvenido de vuelta");
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  window.scrollTo = () => {};
+});
 afterEach(cleanup);
 
 describe("arranque y datos guardados", () => {
@@ -54,14 +58,14 @@ describe("notas", () => {
   it("crea una materia, agrega una evaluación y guarda en localStorage", async () => {
     await abrirApp();
     nav("Notas");
-    fireEvent.click(screen.getByRole("button", { name: /Nueva materia/ }));
+    fireEvent.click(boton(/Nueva materia/));
     fireEvent.change(screen.getByPlaceholderText(/Nombre de la materia/), { target: { value: "Física" } });
     fireEvent.click(screen.getByRole("button", { name: "Crear" }));
 
     expect(await screen.findByRole("heading", { name: "Física" })).toBeTruthy();
     expect(screen.getByText(/todavía no tiene evaluaciones/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Agregar evaluación/ }));
+    fireEvent.click(boton(/Agregar evaluación/));
     expect(screen.getByLabelText("Nombre de la evaluación")).toBeTruthy();
 
     await waitFor(() => {
@@ -74,7 +78,7 @@ describe("notas", () => {
     await abrirApp();
     nav("Notas");
     const antes = screen.queryAllByRole("heading", { level: 3 }).length;
-    fireEvent.click(screen.getByRole("button", { name: /Nueva materia/ }));
+    fireEvent.click(boton(/Nueva materia/));
     fireEvent.click(screen.getByRole("button", { name: "Crear" }));
     expect(screen.queryAllByRole("heading", { level: 3 }).length).toBe(antes);
   });
@@ -138,7 +142,7 @@ describe("calendario", () => {
   it("valida el título y luego crea el evento", async () => {
     await abrirApp();
     nav("Calendario");
-    fireEvent.click(screen.getByRole("button", { name: /Nuevo evento/ }));
+    fireEvent.click(boton(/Nuevo evento/));
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(screen.getByRole("alert").textContent).toBe("Escribe un título para el evento.");
 
@@ -171,7 +175,123 @@ describe("calendario", () => {
   });
 });
 
-describe("pendientes conocidos (se activan al corregirlos)", () => {
-  it.todo("el 'hoy' se actualiza al pasar la medianoche");
-  it.todo("al borrar el campo de nota mínima no se guarda 0");
+const isoDesplazado = (dias) => {
+  const d = new Date();
+  d.setDate(d.getDate() + dias);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+describe("nota mínima", () => {
+  it("al vaciar el campo no se guarda 0 y al salir vuelve al último valor válido", async () => {
+    await abrirApp();
+    nav("Notas");
+    fireEvent.click(screen.getAllByText("Cálculo Integral")[0]);
+    await screen.findByText("Volver a materias");
+    const campo = screen.getByLabelText("Nota mínima para aprobar");
+    fireEvent.change(campo, { target: { value: "" } });
+    expect(campo.value).toBe("");
+    expect(guardado().materias[0].notaMinima).toBe(3);
+    fireEvent.blur(campo);
+    expect(campo.value).toBe("3");
+  });
+
+  it("guarda un valor válido y recorta los que se pasan del rango", async () => {
+    await abrirApp();
+    nav("Notas");
+    fireEvent.click(screen.getAllByText("Cálculo Integral")[0]);
+    await screen.findByText("Volver a materias");
+    const campo = screen.getByLabelText("Nota mínima para aprobar");
+    fireEvent.change(campo, { target: { value: "3.5" } });
+    await waitFor(() => expect(guardado().materias[0].notaMinima).toBe(3.5));
+    fireEvent.change(campo, { target: { value: "9" } });
+    expect(campo.value).toBe("5");
+    await waitFor(() => expect(guardado().materias[0].notaMinima).toBe(5));
+  });
+});
+
+describe("navegación", () => {
+  it("la barra inferior (móvil) cambia de sección y marca la actual", async () => {
+    await abrirApp();
+    const barraInferior = screen.getByRole("navigation", { name: "Navegación inferior" });
+    fireEvent.click(within(barraInferior).getByRole("button", { name: /^Notas$/ }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Notas" })).toBeTruthy();
+    expect(within(barraInferior).getByRole("button", { name: /^Notas$/ }).getAttribute("aria-current")).toBe("page");
+    expect(within(barraInferior).getByRole("button", { name: /^Inicio$/ }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("el botón flotante abre el formulario de nueva materia", async () => {
+    await abrirApp();
+    nav("Notas");
+    const botones = screen.getAllByRole("button", { name: /Nueva materia/ });
+    expect(botones.length).toBe(2); // cabecera (escritorio) + flotante (móvil)
+    fireEvent.click(botones[1]);
+    expect(screen.getByPlaceholderText(/Nombre de la materia/)).toBeTruthy();
+  });
+});
+
+describe("calendario: panel del día y agenda", () => {
+  const eventosDePrueba = () => ({
+    materias: [],
+    eventos: [
+      { id: "p", titulo: "Evento pasado", fecha: isoDesplazado(-5), tipo: "Quiz", prioridad: "Baja" },
+      { id: "h", titulo: "Evento de hoy", fecha: isoDesplazado(0), tipo: "Examen", prioridad: "Alta", hora: "08:00" },
+      { id: "m", titulo: "Evento de mañana", fecha: isoDesplazado(1), tipo: "Taller", prioridad: "Media" },
+    ],
+  });
+
+  it("el título del día va en minúscula salvo la primera letra (sin 'De')", async () => {
+    localStorage.setItem(CLAVE, JSON.stringify(eventosDePrueba()));
+    await abrirApp();
+    nav("Calendario");
+    const celda = screen.getAllByRole("button", { name: /^\d{1,2} de [a-z]+/ }).find((b) => b.getAttribute("aria-pressed") === "false" && b.style.opacity === "1");
+    fireEvent.click(celda);
+    const titulo = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent).join(" | ");
+    expect(titulo).not.toMatch(/\bDe\b/);
+    // jsdom no aplica CSS: esta guarda evita que vuelva la clase que ponía "De" en mayúscula
+    expect(document.querySelector(".capitalize")).toBeNull();
+  });
+
+  it("el día de hoy se rotula 'Hoy' y muestra la fecha larga debajo", async () => {
+    localStorage.setItem(CLAVE, JSON.stringify(eventosDePrueba()));
+    await abrirApp();
+    nav("Calendario");
+    expect(screen.getByRole("heading", { level: 3, name: "Hoy" })).toBeTruthy();
+    expect(screen.getByText("Evento de hoy")).toBeTruthy();
+  });
+
+  it("la agenda lista solo lo próximo, agrupado por día, y puede incluir los anteriores", async () => {
+    localStorage.setItem(CLAVE, JSON.stringify(eventosDePrueba()));
+    await abrirApp();
+    nav("Calendario");
+    fireEvent.click(screen.getByRole("button", { name: "Agenda" }));
+
+    expect(screen.getByText("Evento de hoy")).toBeTruthy();
+    expect(screen.getByText("Evento de mañana")).toBeTruthy();
+    expect(screen.queryByText("Evento pasado")).toBeNull();
+    expect(screen.getByRole("heading", { level: 3, name: "Hoy" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 3, name: "Mañana" })).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText(/Mostrar también los anteriores/));
+    expect(screen.getByText("Evento pasado")).toBeTruthy();
+  });
+
+  it("la agenda permite eliminar con confirmación", async () => {
+    localStorage.setItem(CLAVE, JSON.stringify(eventosDePrueba()));
+    await abrirApp();
+    nav("Calendario");
+    fireEvent.click(screen.getByRole("button", { name: "Agenda" }));
+    const itemMañana = screen.getByText("Evento de mañana").closest("div[style]").parentElement.parentElement;
+    fireEvent.click(within(itemMañana).getByRole("button", { name: "Eliminar evento" }));
+    fireEvent.click(within(itemMañana).getByRole("button", { name: "Sí" }));
+    await waitFor(() => expect(screen.queryByText("Evento de mañana")).toBeNull());
+    expect(guardado().eventos.some((e) => e.id === "m")).toBe(false);
+  });
+
+  it("la agenda vacía lo dice", async () => {
+    localStorage.setItem(CLAVE, JSON.stringify({ materias: [], eventos: [] }));
+    await abrirApp();
+    nav("Calendario");
+    fireEvent.click(screen.getByRole("button", { name: "Agenda" }));
+    expect(screen.getByText("Todavía no tienes eventos programados.")).toBeTruthy();
+  });
 });

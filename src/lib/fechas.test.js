@@ -22,3 +22,24 @@ describe("fechas", () => {
     expect(MESES).toHaveLength(12);
   });
 });
+
+import { msHastaMedianoche, diasEntre, etiquetaDia } from "./fechas.js";
+
+describe("fechas: medianoche y etiquetas", () => {
+  it("msHastaMedianoche cuenta hasta el inicio del día siguiente", () => {
+    const ms = msHastaMedianoche(new Date(2026, 11, 1, 23, 59, 0));
+    expect(ms).toBe(61 * 1000);
+  });
+
+  it("diasEntre cuenta días de calendario, también cruzando meses y años", () => {
+    expect(diasEntre("2026-12-01", "2026-12-01")).toBe(0);
+    expect(diasEntre("2026-12-31", "2027-01-01")).toBe(1);
+    expect(diasEntre("2026-12-10", "2026-12-01")).toBe(-9);
+  });
+
+  it("etiquetaDia usa Hoy / Mañana / día de la semana", () => {
+    expect(etiquetaDia("2026-12-01", "2026-12-01")).toBe("Hoy");
+    expect(etiquetaDia("2026-12-02", "2026-12-01")).toBe("Mañana");
+    expect(etiquetaDia("2026-12-09", "2026-12-01")).toBe("miércoles, 9 de diciembre");
+  });
+});
