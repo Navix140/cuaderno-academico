@@ -1,0 +1,58 @@
+import { Trash2 } from "lucide-react";
+import { NOTA_MAX, limitar } from "../../lib/datos.js";
+import { C } from "../../tema.js";
+import { inputStyle } from "../ui.jsx";
+
+/* ============================================================
+   NOTAS — fila de evaluación (editable)
+   ============================================================ */
+export function EvaluacionRow({ ev, onChange, onDelete }) {
+  const etiqueta = { color: C.inkSoft, fontFamily: "Inter, sans-serif" };
+  return (
+    <div style={{ borderBottom: `1px solid ${C.ruleSoft}` }} className="grid grid-cols-12 gap-x-2 gap-y-2 py-3 items-end sm:items-center">
+      <input
+        style={inputStyle}
+        className="col-span-12 sm:col-span-5 rounded-sm px-2 py-1.5 text-sm max-sm:min-h-[44px]"
+        aria-label="Nombre de la evaluación"
+        value={ev.nombre}
+        onChange={(e) => onChange({ ...ev, nombre: e.target.value })}
+        placeholder="Nombre"
+      />
+      <div className="col-span-5 sm:col-span-3">
+        <span style={etiqueta} className="sm:hidden block text-xs font-medium mb-1" aria-hidden="true">Porcentaje</span>
+        <div className="flex items-center gap-1">
+          <input
+            style={inputStyle}
+            type="number" min={0} max={100} step={1}
+            className="w-full rounded-sm px-2 py-1.5 text-sm tabular-nums max-sm:min-h-[44px]"
+            aria-label="Porcentaje de la evaluación"
+            value={ev.porcentaje}
+            onChange={(e) => onChange({ ...ev, porcentaje: e.target.value === "" ? 0 : limitar(Number(e.target.value), 0, 100) })}
+          />
+          <span style={etiqueta} className="text-sm">%</span>
+        </div>
+      </div>
+      <div className="col-span-5 sm:col-span-3">
+        <span style={etiqueta} className="sm:hidden block text-xs font-medium mb-1" aria-hidden="true">Nota</span>
+        <input
+          style={inputStyle}
+          type="number" min={0} max={5} step={0.1}
+          className="w-full rounded-sm px-2 py-1.5 text-sm tabular-nums max-sm:min-h-[44px]"
+          aria-label="Nota de la evaluación"
+          value={ev.nota}
+          onChange={(e) => onChange({ ...ev, nota: e.target.value === "" ? "" : limitar(Number(e.target.value), 0, NOTA_MAX) })}
+          placeholder="—"
+        />
+      </div>
+      <button
+        onClick={onDelete}
+        aria-label="Eliminar evaluación"
+        title="Eliminar evaluación"
+        style={{ color: C.slate }}
+        className="col-span-2 sm:col-span-1 justify-self-end inline-flex items-center justify-center p-1 hover:opacity-70 max-sm:w-11 max-sm:h-11"
+      >
+        <Trash2 size={16} />
+      </button>
+    </div>
+  );
+}
