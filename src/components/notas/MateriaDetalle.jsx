@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Plus, ArrowLeft, Sparkles } from "lucide-react";
 import { uid } from "../../lib/datos.js";
 import { calcularMateria } from "../../lib/calculos.js";
-import { C } from "../../tema.js";
+import { C, SUPERFICIE } from "../../tema.js";
 import { BotonSecundario, Campo, EstadoPill, Fab } from "../ui.jsx";
 import { EvaluacionRow } from "./EvaluacionRow.jsx";
 import { CampoNotaMinima } from "./CampoNotaMinima.jsx";
@@ -45,7 +45,7 @@ export function MateriaDetalle({ materia, onUpdate, onBack }) {
       </div>
 
       {/* Resumen */}
-      <div style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm p-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div style={SUPERFICIE} className="rounded-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
         <Resumen label="Nota acumulada" valor={calc.notaAcumulada.toFixed(2)} />
         <Resumen label="Evaluado" valor={`${calc.porcentajeEvaluado.toFixed(0)}%`} />
         <Resumen label="Pendiente" valor={`${calc.porcentajePendiente.toFixed(0)}%`} />
@@ -64,7 +64,7 @@ export function MateriaDetalle({ materia, onUpdate, onBack }) {
           <BotonSecundario className="max-sm:hidden" onClick={agregarEvaluacion}><Plus size={15} /> Agregar evaluación</BotonSecundario>
         </div>
         {materia.evaluaciones.length === 0 ? (
-          <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm py-6 text-center border rounded-sm" >
+          <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm py-6 text-center border rounded-control" >
             Esta materia todavía no tiene evaluaciones. Agrega la primera para empezar a calcular tu nota.
           </p>
         ) : (
@@ -83,7 +83,7 @@ export function MateriaDetalle({ materia, onUpdate, onBack }) {
 
       {/* Simulador */}
       {materia.evaluaciones.length > 0 && (
-        <div style={{ background: C.paperDark, border: `1px solid ${C.rule}` }} className="rounded-sm p-4">
+        <div style={{ background: C.paperDark, border: `1px solid ${C.rule}` }} className="rounded-card p-4">
           <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg flex items-center gap-2 mb-3">
             <Sparkles size={16} style={{ color: C.highlight }} /> Simulador
           </h3>

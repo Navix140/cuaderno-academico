@@ -7,7 +7,7 @@ import { C, PRIORIDAD_COLOR } from "../../tema.js";
 export function EventoItem({ e, confirmando, onToggleConfirmar, onEdit, onDelete }) {
   const fuente = { fontFamily: "Inter, sans-serif" };
   return (
-    <div style={{ borderLeft: `3px solid ${PRIORIDAD_COLOR[e.prioridad]}`, background: C.paperDark }} className="rounded-sm p-2.5">
+    <div style={{ borderLeft: `3px solid ${PRIORIDAD_COLOR[e.prioridad]}`, background: C.paperDark }} className="rounded-control p-2.5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p style={{ color: C.ink, ...fuente }} className="text-sm font-medium break-words">{e.titulo}</p>

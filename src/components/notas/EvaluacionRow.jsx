@@ -12,7 +12,7 @@ export function EvaluacionRow({ ev, onChange, onDelete }) {
     <div style={{ borderBottom: `1px solid ${C.ruleSoft}` }} className="grid grid-cols-12 gap-x-2 gap-y-2 py-3 items-end sm:items-center">
       <input
         style={inputStyle}
-        className="col-span-12 sm:col-span-5 rounded-sm px-2 py-1.5 text-sm max-sm:min-h-[44px]"
+        className="col-span-12 sm:col-span-5 rounded-control px-2 py-1.5 text-sm max-sm:min-h-[44px]"
         aria-label="Nombre de la evaluación"
         value={ev.nombre}
         onChange={(e) => onChange({ ...ev, nombre: e.target.value })}
@@ -24,7 +24,7 @@ export function EvaluacionRow({ ev, onChange, onDelete }) {
           <input
             style={inputStyle}
             type="number" min={0} max={100} step={1}
-            className="w-full rounded-sm px-2 py-1.5 text-sm tabular-nums max-sm:min-h-[44px]"
+            className="w-full rounded-control px-2 py-1.5 text-sm tabular-nums max-sm:min-h-[44px]"
             aria-label="Porcentaje de la evaluación"
             value={ev.porcentaje}
             onChange={(e) => onChange({ ...ev, porcentaje: e.target.value === "" ? 0 : limitar(Number(e.target.value), 0, 100) })}
@@ -37,7 +37,7 @@ export function EvaluacionRow({ ev, onChange, onDelete }) {
         <input
           style={inputStyle}
           type="number" min={0} max={5} step={0.1}
-          className="w-full rounded-sm px-2 py-1.5 text-sm tabular-nums max-sm:min-h-[44px]"
+          className="w-full rounded-control px-2 py-1.5 text-sm tabular-nums max-sm:min-h-[44px]"
           aria-label="Nota de la evaluación"
           value={ev.nota}
           onChange={(e) => onChange({ ...ev, nota: e.target.value === "" ? "" : limitar(Number(e.target.value), 0, NOTA_MAX) })}

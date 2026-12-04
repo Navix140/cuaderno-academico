@@ -295,3 +295,24 @@ describe("calendario: panel del día y agenda", () => {
     expect(screen.getByText("Todavía no tienes eventos programados.")).toBeTruthy();
   });
 });
+
+describe("estado «Aprobada»", () => {
+  it("una materia con la nota mínima asegurada se marca Aprobada en la lista", async () => {
+    localStorage.setItem(CLAVE, JSON.stringify({
+      materias: [{ id: "x", nombre: "Inglés", notaMinima: 3, evaluaciones: [{ id: "a", nombre: "Oral", porcentaje: 70, nota: 4.5 }, { id: "b", nombre: "Final", porcentaje: 30, nota: "" }] }],
+      eventos: [],
+    }));
+    await abrirApp();
+    nav("Notas");
+    expect(await screen.findByText("Aprobada")).toBeTruthy();
+  });
+});
+
+describe("botón flotante", () => {
+  it("vive directamente en <body> para que ningún contenedor animado cambie su posición fija", async () => {
+    await abrirApp();
+    nav("Notas");
+    const fab = screen.getAllByRole("button", { name: /Nueva materia/ }).find((b) => b.className.includes("fixed"));
+    expect(fab.parentElement).toBe(document.body);
+  });
+});

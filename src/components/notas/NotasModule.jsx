@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { uid } from "../../lib/datos.js";
-import { C } from "../../tema.js";
+import { C, SUPERFICIE } from "../../tema.js";
 import { BotonPrimario, BotonSecundario, Fab, inputStyle } from "../ui.jsx";
 import { MateriaCard } from "./MateriaCard.jsx";
 import { MateriaDetalle } from "./MateriaDetalle.jsx";
@@ -40,11 +40,11 @@ export function NotasModule({ materias, setMaterias, focoInicial }) {
       </div>
 
       {creando && (
-        <div style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm p-3 flex flex-wrap items-center gap-2">
+        <div style={SUPERFICIE} className="rounded-card p-3 flex flex-wrap items-center gap-2">
           <input
             autoFocus
             style={inputStyle}
-            className="flex-1 min-w-full sm:min-w-0 rounded-sm px-3 py-2 text-sm max-sm:min-h-[44px]"
+            className="flex-1 min-w-full sm:min-w-0 rounded-control px-3 py-2 text-sm max-sm:min-h-[44px]"
             placeholder="Nombre de la materia (ej. Cálculo Integral)"
             value={nuevoNombre}
             onChange={(e) => setNuevoNombre(e.target.value)}
@@ -56,7 +56,7 @@ export function NotasModule({ materias, setMaterias, focoInicial }) {
       )}
 
       {materias.length === 0 ? (
-        <div style={{ border: `1px dashed ${C.rule}`, color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="rounded-sm p-10 text-center text-sm">
+        <div style={{ border: `1px dashed ${C.rule}`, color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="rounded-control p-10 text-center text-sm">
           Todavía no tienes materias. Crea la primera para empezar a calcular tus notas.
         </div>
       ) : (

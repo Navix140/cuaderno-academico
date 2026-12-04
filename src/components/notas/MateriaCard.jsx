@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { calcularMateria } from "../../lib/calculos.js";
-import { C } from "../../tema.js";
+import { C, SUPERFICIE } from "../../tema.js";
 import { BarraProgreso, EstadoPill } from "../ui.jsx";
 
 /* ============================================================
@@ -12,8 +12,8 @@ export function MateriaCard({ materia, onOpen, onDelete }) {
   const [confirmar, setConfirmar] = useState(false);
   return (
     <div
-      style={{ background: C.white, border: `1px solid ${C.rule}` }}
-      className="rounded-sm p-4 flex flex-col gap-3 hover:shadow-sm transition-shadow cursor-pointer"
+      style={SUPERFICIE}
+      className="rounded-card p-4 flex flex-col gap-3 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.99] transition cursor-pointer"
       role="button"
       tabIndex={0}
       onClick={() => onOpen(materia.id)}
@@ -39,7 +39,7 @@ export function MateriaCard({ materia, onOpen, onDelete }) {
           <Trash2 size={15} />
         </button>
       </div>
-      <EstadoPill estadoKey={calc.estadoKey} small />
+      <div><EstadoPill estadoKey={calc.estadoKey} small /></div>
       <div>
         <div style={{ fontFamily: "Inter, sans-serif", color: C.inkSoft }} className="flex justify-between text-xs mb-1">
           <span>Evaluado {calc.porcentajeEvaluado.toFixed(0)}%</span>

@@ -6,6 +6,7 @@ import { NotasModule } from "./components/notas/NotasModule.jsx";
 import { CalendarioModule } from "./components/calendario/CalendarioModule.jsx";
 import { Dashboard } from "./components/inicio/Dashboard.jsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
+import { Marca } from "./components/ui.jsx";
 
 export default function App() {
   const [tab, setTab] = useState("inicio");
@@ -77,8 +78,8 @@ export default function App() {
       <header style={{ borderBottom: `1px solid ${C.rule}`, background: C.paper, paddingTop: "env(safe-area-inset-top)" }} className="sticky top-0 z-10">
         <div className="app-header-inner mx-auto px-5 py-4 max-sm:py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <span style={{ background: C.pine }} className="w-2 h-2 rounded-full inline-block" />
-            <h1 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-xl">Cuaderno</h1>
+            <Marca />
+            <h1 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-xl tracking-tight">Cuaderno</h1>
           </div>
           <nav aria-label="Principal" className="hidden sm:flex items-center gap-1">
             {NAV.map(({ id, label, icon: Icon }) => (
@@ -91,7 +92,7 @@ export default function App() {
                   background: tab === id ? C.pine : "transparent",
                   fontFamily: "Inter, sans-serif",
                 }}
-                className="inline-flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-sm font-medium transition-colors hover:opacity-90"
+                className="inline-flex items-center gap-1.5 rounded-control px-3 py-1.5 text-sm font-medium transition-colors hover:opacity-90"
               >
                 <Icon size={15} /> {label}
               </button>
@@ -102,6 +103,7 @@ export default function App() {
 
       <main className="app-main mx-auto px-5 py-8 max-sm:pt-6 max-sm:pb-40">
         <ErrorBoundary key={tab} onVolver={() => setTab("inicio")}>
+          <div className="entrada">
           {!loaded ? (
             <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm">Cargando…</p>
           ) : tab === "inicio" ? (
@@ -111,6 +113,7 @@ export default function App() {
           ) : (
             <CalendarioModule eventos={eventos} setEventos={setEventos} diaInicial={focoFecha} />
           )}
+          </div>
         </ErrorBoundary>
       </main>
 

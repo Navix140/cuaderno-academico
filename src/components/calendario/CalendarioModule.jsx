@@ -3,7 +3,7 @@ import { Plus, ChevronLeft, ChevronRight } from "lucide-react";
 import { MESES, isoLocal, parseIsoLocal, fmtFechaLarga, etiquetaDia } from "../../lib/fechas.js";
 import { useHoy } from "../../lib/useHoy.js";
 import { uid } from "../../lib/datos.js";
-import { C, DIAS_SEMANA, PRIORIDAD_COLOR } from "../../tema.js";
+import { C, DIAS_SEMANA, PRIORIDAD_COLOR, SUPERFICIE } from "../../tema.js";
 import { BotonPrimario, Fab } from "../ui.jsx";
 import { EventoModal } from "./EventoModal.jsx";
 import { EventoItem } from "./EventoItem.jsx";
@@ -85,14 +85,14 @@ export function CalendarioModule({ eventos, setEventos, diaInicial }) {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <h2 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-2xl">Calendario</h2>
         <div className="flex items-center gap-3">
-          <div role="group" aria-label="Vista del calendario" style={{ border: `1px solid ${C.rule}`, background: C.white }} className="inline-flex rounded-sm p-0.5">
+          <div role="group" aria-label="Vista del calendario" style={{ border: `1px solid ${C.rule}`, background: C.white }} className="inline-flex rounded-control p-0.5">
             {[["mes", "Mes"], ["agenda", "Agenda"]].map(([id, label]) => (
               <button
                 key={id}
                 aria-pressed={vista === id}
                 onClick={() => setVista(id)}
                 style={{ background: vista === id ? C.pine : "transparent", color: vista === id ? C.white : C.inkSoft, fontFamily: "Inter, sans-serif" }}
-                className="rounded-sm px-3.5 py-1.5 text-sm font-medium transition-colors max-sm:min-h-[44px]"
+                className="rounded-control px-3.5 py-1.5 text-sm font-medium transition-colors max-sm:min-h-[44px]"
               >
                 {label}
               </button>
@@ -107,7 +107,7 @@ export function CalendarioModule({ eventos, setEventos, diaInicial }) {
       {vista === "mes" ? (
         <div className="flex flex-col lg:flex-row gap-5">
           {/* Grid del mes */}
-          <div style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm p-4 flex-1">
+          <div style={SUPERFICIE} className="rounded-card p-4 flex-1">
             <div className="flex items-center justify-between mb-3">
               <button onClick={() => setCursor(new Date(year, month - 1, 1))} aria-label="Mes anterior" style={{ color: C.inkSoft }} className="inline-flex items-center justify-center w-11 h-11 -ml-2 hover:opacity-70"><ChevronLeft size={20} /></button>
               <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg">{MESES[month]} {year}</h3>
@@ -135,7 +135,7 @@ export function CalendarioModule({ eventos, setEventos, diaInicial }) {
                       opacity: current ? 1 : 0.5,
                       minHeight: 64,
                     }}
-                    className="rounded-sm p-1.5 flex flex-col items-start text-left hover:bg-black/[0.04] transition-colors"
+                    className="rounded-control p-1.5 flex flex-col items-start text-left hover:bg-black/[0.04] transition-colors"
                   >
                     <span style={{ color: seleccionado ? C.white : C.ink, fontFamily: "Inter, sans-serif" }} className={`text-xs tabular-nums ${esHoy ? "font-bold" : "font-medium"}`}>{date.getDate()}</span>
                     <div className="flex flex-wrap gap-0.5 mt-1">
@@ -151,7 +151,7 @@ export function CalendarioModule({ eventos, setEventos, diaInicial }) {
           </div>
 
           {/* Panel del día */}
-          <div ref={panelRef} style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm p-4 w-full lg:w-80 shrink-0">
+          <div ref={panelRef} style={SUPERFICIE} className="rounded-card p-4 w-full lg:w-80 shrink-0">
             <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg first-letter:uppercase">{tituloDia}</h3>
             <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className={`text-xs mb-3 ${etiquetaCorta ? "" : "hidden"}`}>{fmtFechaLarga(diaSeleccionado)}</p>
             {!etiquetaCorta && <div className="mb-3" />}
@@ -165,7 +165,7 @@ export function CalendarioModule({ eventos, setEventos, diaInicial }) {
           </div>
         </div>
       ) : (
-        <div style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm p-4 flex flex-col gap-4">
+        <div style={SUPERFICIE} className="rounded-card p-4 flex flex-col gap-4">
           <label style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="inline-flex items-center gap-2 text-sm w-fit max-sm:min-h-[44px]">
             <input type="checkbox" checked={verAnteriores} onChange={(e) => setVerAnteriores(e.target.checked)} style={{ accentColor: C.pine }} className="w-4 h-4" />
             Mostrar también los anteriores

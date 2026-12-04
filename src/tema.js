@@ -1,28 +1,35 @@
 /* ============================================================
-   TOKENS — paleta "libro de calificaciones"
+   TOKENS — identidad visual: papel crema + verde pino
+   El verde es la marca: acciones, progreso y "todo va bien".
+   Ámbar = atención, rojo = riesgo, grises = neutro.
    ============================================================ */
 export const C = {
-  paper: "#EDEAE0",
-  paperDark: "#E2DECF",
+  // Superficies y texto
+  paper: "#F1EFE5",
+  paperDark: "#E6E3D4",
+  white: "#FCFBF7",
   ink: "#20281F",
-  inkSoft: "#5B6355",
-  rule: "#C3CBB8",
-  ruleSoft: "#D6DBC9",
+  inkSoft: "#525C4D",
+  rule: "#C9D0BF",
+  ruleSoft: "#DCE1D0",
+  // Escala de verdes (marca)
+  pineDeep: "#1F4A35",
   pine: "#2F5D45",
-  highlight: "#C98A2C",
-  highlightText: "#85570F",
-  white: "#FBFAF5",
   green: "#2D6B45",
-  greenBg: "#E4EFE3",
+  greenBg: "#E1EEDF",
+  pineMist: "#EEF3EA",
+  // Ámbar (atención)
+  highlight: "#B0711A",
+  highlightText: "#85570F",
   yellow: "#7A5A0C",
   yellowBg: "#F3EAD3",
+  // Rojo (riesgo)
   red: "#9A3F2F",
   redBg: "#F2E0DA",
-  blue: "#2B5C92",
-  blueBg: "#DFE7EF",
+  // Neutros
   graphite: "#4A4A46",
   graphiteBg: "#E2E0DA",
-  slate: "#5C6357",
+  slate: "#566050",
   slateBg: "#E7E5DC",
 };
 
@@ -31,9 +38,13 @@ export const ESTADOS = {
   bien: { label: "Vas bien", fg: C.green, bg: C.greenBg },
   mejorar: { label: "Necesitas mejorar", fg: C.yellow, bg: C.yellowBg },
   riesgo: { label: "En riesgo", fg: C.red, bg: C.redBg },
-  aprobada: { label: "Aprobada", fg: C.blue, bg: C.blueBg },
+  aprobada: { label: "Aprobada", fg: C.white, bg: C.pineDeep, solid: true },
   imposible: { label: "Ya no es posible aprobar", fg: C.graphite, bg: C.graphiteBg },
 };
 
 export const PRIORIDAD_COLOR = { Alta: C.red, Media: C.highlight, Baja: C.pine };
 export const DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+
+// Elevación suave compartida por todas las tarjetas.
+export const SOMBRA = "0 1px 2px rgba(32,40,31,0.05), 0 10px 24px -14px rgba(32,40,31,0.22)";
+export const SUPERFICIE = { background: C.white, border: `1px solid ${C.ruleSoft}`, boxShadow: SOMBRA };

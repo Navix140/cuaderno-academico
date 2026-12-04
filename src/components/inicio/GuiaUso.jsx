@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, Sparkles } from "lucide-react";
-import { C } from "../../tema.js";
+import { C, SUPERFICIE } from "../../tema.js";
 
 /* ============================================================
    INICIO — guía de uso (colapsable)
@@ -33,7 +33,7 @@ export const PASOS_GUIA = [
 
 export function GuiaUso({ abierta, onToggle }) {
   return (
-    <div style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm overflow-hidden">
+    <div style={SUPERFICIE} className="rounded-card overflow-hidden">
       <button
         onClick={onToggle}
         aria-expanded={abierta}

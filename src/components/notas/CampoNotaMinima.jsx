@@ -19,7 +19,7 @@ export function CampoNotaMinima({ valor, onCommit }) {
     <input
       style={inputStyle}
       type="number" min={0} max={5} step={0.1}
-      className="w-24 rounded-sm px-2 py-1.5 text-sm tabular-nums max-sm:min-h-[44px]"
+      className="w-24 rounded-control px-2 py-1.5 text-sm tabular-nums max-sm:min-h-[44px]"
       value={texto}
       onChange={alCambiar}
       onBlur={alSalir}

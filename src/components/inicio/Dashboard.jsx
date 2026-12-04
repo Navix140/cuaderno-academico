@@ -3,7 +3,7 @@ import { Plus, BookOpen, CalendarDays } from "lucide-react";
 import { fmtFechaLarga, diasEntre } from "../../lib/fechas.js";
 import { useHoy } from "../../lib/useHoy.js";
 import { calcularMateria } from "../../lib/calculos.js";
-import { C, PRIORIDAD_COLOR } from "../../tema.js";
+import { C, PRIORIDAD_COLOR, SUPERFICIE } from "../../tema.js";
 import { BotonPrimario, EstadoPill } from "../ui.jsx";
 import { GuiaUso } from "./GuiaUso.jsx";
 
@@ -38,7 +38,7 @@ export function Dashboard({ materias, eventos, setTab, irAMateria, irAFecha }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Panel Notas */}
-        <div style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm flex flex-col">
+        <div style={SUPERFICIE} className="rounded-card flex flex-col">
           <div style={{ borderBottom: `1px solid ${C.ruleSoft}` }} className="flex items-center justify-between px-4 py-3">
             <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg flex items-center gap-2">
               <BookOpen size={16} style={{ color: C.pine }} /> Notas
@@ -84,7 +84,7 @@ export function Dashboard({ materias, eventos, setTab, irAMateria, irAFecha }) {
         </div>
 
         {/* Panel Calendario */}
-        <div style={{ background: C.white, border: `1px solid ${C.rule}` }} className="rounded-sm flex flex-col">
+        <div style={SUPERFICIE} className="rounded-card flex flex-col">
           <div style={{ borderBottom: `1px solid ${C.ruleSoft}` }} className="flex items-center justify-between px-4 py-3">
             <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg flex items-center gap-2">
               <CalendarDays size={16} style={{ color: C.highlight }} /> Próximo en tu calendario
