@@ -63,7 +63,7 @@ describe("notas", () => {
     fireEvent.click(screen.getByRole("button", { name: "Crear" }));
 
     expect(await screen.findByRole("heading", { name: "Física" })).toBeTruthy();
-    expect(screen.getByText(/todavía no tiene evaluaciones/)).toBeTruthy();
+    expect(screen.getByText("Aquí empieza tu materia")).toBeTruthy();
 
     fireEvent.click(boton(/Agregar evaluación/));
     expect(screen.getByLabelText("Nombre de la evaluación")).toBeTruthy();
@@ -314,5 +314,78 @@ describe("botón flotante", () => {
     nav("Notas");
     const fab = screen.getAllByRole("button", { name: /Nueva materia/ }).find((b) => b.className.includes("fixed"));
     expect(fab.parentElement).toBe(document.body);
+  });
+});
+
+describe("pantalla de materia: panel de estado, medidor y barra", () => {
+  const guardarMateria = (evaluaciones, notaMinima = 3) =>
+    localStorage.setItem(CLAVE, JSON.stringify({ materias: [{ id: "m1", nombre: "Estadística", notaMinima, evaluaciones }], eventos: [] }));
+  const ev = (id, nombre, porcentaje, nota = "") => ({ id, nombre, porcentaje, nota });
+  const abrirMateria = async () => {
+    await abrirApp();
+    nav("Notas");
+    fireEvent.click(screen.getAllByText("Estadística")[0]);
+    await screen.findByText("Volver a materias");
+  };
+
+  it("muestra la nota necesaria en grande y un mensaje según el estado", async () => {
+    guardarMateria([ev("a", "Quiz", 25, 1.5), ev("b", "Parcial", 25, 2), ev("c", "Proyecto", 50)]);
+    await abrirMateria();
+    expect(screen.getByText("Exigente, pero se puede")).toBeTruthy();
+    expect(screen.getByText("4.25")).toBeTruthy();
+    expect(screen.getByText(/necesitas en el 50% que falta para llegar a 3\.0/)).toBeTruthy();
+  });
+
+  it("aprobada: celebra y dice que lo que falta solo suma", async () => {
+    guardarMateria([ev("a", "Oral", 70, 4.5), ev("b", "Final", 30)]);
+    await abrirMateria();
+    expect(screen.getByText("¡Ya aseguraste la nota mínima!")).toBeTruthy();
+    expect(screen.getByText(/Lo que falta solo suma/)).toBeTruthy();
+  });
+
+  it("aprobar ya no es posible: lo dice con el máximo alcanzable y el simulador arranca en 5.0", async () => {
+    guardarMateria([ev("a", "Parcial", 50, 0.5), ev("b", "Final", 50)]);
+    await abrirMateria();
+    expect(screen.getByText("Aprobar ya no es posible")).toBeTruthy();
+    expect(screen.getByText(/llegarías a 2\.75/)).toBeTruthy();
+    expect(screen.getByRole("slider", { name: /Nota que sacarías/ }).value).toBe("5");
+  });
+
+  it("materia vacía: invita a empezar y el botón agrega la primera evaluación", async () => {
+    guardarMateria([]);
+    await abrirMateria();
+    expect(screen.getByText("Aquí empieza tu materia")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Agregar mi primera evaluación/ }));
+    await waitFor(() => expect(guardado().materias[0].evaluaciones).toHaveLength(1));
+  });
+
+  it("el medidor arranca en la nota necesaria y proyecta el resultado al moverlo", async () => {
+    guardarMateria([ev("a", "P1", 30, 3.5), ev("b", "P2", 30), ev("c", "Final", 40)]);
+    await abrirMateria();
+    const medidor = screen.getByRole("slider", { name: /Nota que sacarías en el 70% restante/ });
+    expect(medidor.value).toBe("2.8"); // necesitas 2.79
+    fireEvent.change(medidor, { target: { value: "5" } });
+    const proyeccion = () => screen.getByText("Nota proyectada:").parentElement.textContent;
+    await waitFor(() => expect(proyeccion()).toContain("4.55")); // 1.05 + 5 × 70%
+    expect(proyeccion()).toContain("aprobarías");
+    fireEvent.change(medidor, { target: { value: "1" } });
+    await waitFor(() => expect(proyeccion()).toContain("te faltarían")); // 1.05 + 1 × 70% = 1.75
+  });
+
+  it("la barra de evaluaciones tiene una columna accesible por evaluación y al tocarla lleva a su nota", async () => {
+    guardarMateria([ev("a", "Quiz", 40, 4), ev("b", "Proyecto", 60)]);
+    await abrirMateria();
+    const columna = screen.getByRole("button", { name: /Proyecto: 60% del total, sin nota todavía/ });
+    expect(screen.getByRole("button", { name: /Quiz: 40% del total, nota 4/ })).toBeTruthy();
+    fireEvent.click(columna);
+    const campoNota = document.getElementById("eval-b-nota");
+    expect(document.activeElement).toBe(campoNota);
+  });
+
+  it("avisa lo que queda sin repartir y no dibuja evaluaciones de 0%", async () => {
+    guardarMateria([ev("a", "Quiz", 30, 3), ev("b", "Vacía", 0)]);
+    await abrirMateria();
+    expect(screen.getByText("Sin repartir")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Vacía: 0%/ })).toBeNull();
   });
 });

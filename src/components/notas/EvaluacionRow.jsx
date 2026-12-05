@@ -9,7 +9,7 @@ import { inputStyle } from "../ui.jsx";
 export function EvaluacionRow({ ev, onChange, onDelete }) {
   const etiqueta = { color: C.inkSoft, fontFamily: "Inter, sans-serif" };
   return (
-    <div style={{ borderBottom: `1px solid ${C.ruleSoft}` }} className="grid grid-cols-12 gap-x-2 gap-y-2 py-3 items-end sm:items-center">
+    <div data-fila id={`eval-${ev.id}`} style={{ borderBottom: `1px solid ${C.ruleSoft}` }} className="grid grid-cols-12 gap-x-2 gap-y-2 py-3 items-end sm:items-center">
       <input
         style={inputStyle}
         className="col-span-12 sm:col-span-5 rounded-control px-2 py-1.5 text-sm max-sm:min-h-[44px]"
@@ -38,6 +38,7 @@ export function EvaluacionRow({ ev, onChange, onDelete }) {
           style={inputStyle}
           type="number" min={0} max={5} step={0.1}
           className="w-full rounded-control px-2 py-1.5 text-sm tabular-nums max-sm:min-h-[44px]"
+          id={`eval-${ev.id}-nota`}
           aria-label="Nota de la evaluación"
           value={ev.nota}
           onChange={(e) => onChange({ ...ev, nota: e.target.value === "" ? "" : limitar(Number(e.target.value), 0, NOTA_MAX) })}

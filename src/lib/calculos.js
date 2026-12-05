@@ -43,5 +43,8 @@ export function calcularMateria(materia) {
     }
   }
 
-  return { porcentajeTotal, porcentajeEvaluado, porcentajePendiente, notaAcumulada, notaNecesaria, estadoKey, distribucionMsg, distribucionOk };
+  // Lo máximo que se puede llegar a tener si se saca 5.0 en todo lo pendiente.
+  const notaMaxima = notaAcumulada + (porcentajePendiente / 100) * 5;
+
+  return { porcentajeTotal, porcentajeEvaluado, porcentajePendiente, notaAcumulada, notaMaxima, notaNecesaria, estadoKey, distribucionMsg, distribucionOk };
 }

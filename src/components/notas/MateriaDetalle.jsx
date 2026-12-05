@@ -1,18 +1,21 @@
 import { useState } from "react";
-import { Plus, ArrowLeft, Sparkles } from "lucide-react";
+import { Plus, ArrowLeft } from "lucide-react";
 import { uid } from "../../lib/datos.js";
 import { calcularMateria } from "../../lib/calculos.js";
+import { notaInicialSimulador } from "../../lib/materiaVista.js";
 import { C, SUPERFICIE } from "../../tema.js";
 import { BotonSecundario, Campo, EstadoPill, Fab } from "../ui.jsx";
 import { EvaluacionRow } from "./EvaluacionRow.jsx";
 import { CampoNotaMinima } from "./CampoNotaMinima.jsx";
+import { PanelEstado } from "./PanelEstado.jsx";
+import { BarraEvaluaciones } from "./BarraEvaluaciones.jsx";
 
 /* ============================================================
-   NOTAS — detalle de materia + simulador
+   NOTAS — detalle de materia
    ============================================================ */
 export function MateriaDetalle({ materia, onUpdate, onBack }) {
   const calc = calcularMateria(materia);
-  const [simNota, setSimNota] = useState(materia.notaMinima);
+  const [simNota, setSimNota] = useState(() => notaInicialSimulador(calc, materia.notaMinima));
 
   const setEvaluaciones = (nuevas) => onUpdate({ ...materia, evaluaciones: nuevas });
 
@@ -21,10 +24,6 @@ export function MateriaDetalle({ materia, onUpdate, onBack }) {
   };
   const cambiarEvaluacion = (id, ev) => setEvaluaciones(materia.evaluaciones.map((e) => (e.id === id ? ev : e)));
   const eliminarEvaluacion = (id) => setEvaluaciones(materia.evaluaciones.filter((e) => e.id !== id));
-
-  const proyectada = calc.porcentajePendiente > 0
-    ? calc.notaAcumulada + simNota * (calc.porcentajePendiente / 100)
-    : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -44,72 +43,41 @@ export function MateriaDetalle({ materia, onUpdate, onBack }) {
         </div>
       </div>
 
-      {/* Resumen */}
-      <div style={SUPERFICIE} className="rounded-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <Resumen label="Nota acumulada" valor={calc.notaAcumulada.toFixed(2)} />
-        <Resumen label="Evaluado" valor={`${calc.porcentajeEvaluado.toFixed(0)}%`} />
-        <Resumen label="Pendiente" valor={`${calc.porcentajePendiente.toFixed(0)}%`} />
-        <Resumen label="Necesitas" valor={calc.notaNecesaria !== null ? calc.notaNecesaria.toFixed(2) : "—"} />
-      </div>
-      {calc.distribucionMsg && (
-        <p style={{ color: calc.distribucionOk ? C.green : C.highlightText, fontFamily: "Inter, sans-serif" }} className="text-sm -mt-3">
-          {calc.distribucionMsg}
-        </p>
-      )}
+      <PanelEstado materia={materia} calc={calc} sim={simNota} onSim={setSimNota} onAgregar={agregarEvaluacion} />
 
-      {/* Evaluaciones */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg">Evaluaciones</h3>
-          <BotonSecundario className="max-sm:hidden" onClick={agregarEvaluacion}><Plus size={15} /> Agregar evaluación</BotonSecundario>
-        </div>
-        {materia.evaluaciones.length === 0 ? (
-          <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm py-6 text-center border rounded-control" >
-            Esta materia todavía no tiene evaluaciones. Agrega la primera para empezar a calcular tu nota.
-          </p>
-        ) : (
-          <div>
-            <div style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="hidden sm:grid grid-cols-12 gap-2 text-xs font-medium pb-1">
-              <span className="col-span-5">Evaluación</span>
-              <span className="col-span-3">Porcentaje</span>
-              <span className="col-span-3">Nota</span>
-            </div>
-            {materia.evaluaciones.map((ev) => (
-              <EvaluacionRow key={ev.id} ev={ev} onChange={(v) => cambiarEvaluacion(ev.id, v)} onDelete={() => eliminarEvaluacion(ev.id)} />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Simulador */}
       {materia.evaluaciones.length > 0 && (
-        <div style={{ background: C.paperDark, border: `1px solid ${C.rule}` }} className="rounded-card p-4">
-          <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg flex items-center gap-2 mb-3">
-            <Sparkles size={16} style={{ color: C.highlight }} /> Simulador
-          </h3>
-          {calc.porcentajePendiente <= 0 ? (
-            <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm">
-              Ya no tienes porcentaje pendiente por simular: todas las evaluaciones están calificadas.
-            </p>
-          ) : (
-            <div className="flex flex-wrap items-center gap-4">
-              <Campo label={`¿Qué pasa si en el ${calc.porcentajePendiente.toFixed(0)}% restante sacas...`}>
-                <input
-                  type="range" min={0} max={5} step={0.1}
-                  value={simNota}
-                  onChange={(e) => setSimNota(Number(e.target.value))}
-                  style={{ accentColor: C.pine }}
-                  className="w-48 align-middle"
-                />
-              </Campo>
-              <span style={{ fontFamily: "Inter, sans-serif", color: C.ink }} className="tabular-nums text-lg font-medium">{simNota.toFixed(1)}</span>
-              <div style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm">
-                Nota proyectada: <span className="tabular-nums font-semibold" style={{ color: proyectada >= materia.notaMinima ? C.green : C.red }}>{proyectada.toFixed(2)}</span>
-              </div>
-            </div>
-          )}
-          <p style={{ color: C.slate, fontFamily: "Inter, sans-serif" }} className="text-xs mt-3">Esto es solo un ensayo — no modifica tus notas reales.</p>
+        <>
+        <BarraEvaluaciones materia={materia} />
+
+        {/* Resumen */}
+        <div style={SUPERFICIE} className="rounded-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <Resumen label="Nota acumulada" valor={calc.notaAcumulada.toFixed(2)} />
+          <Resumen label="Evaluado" valor={`${calc.porcentajeEvaluado.toFixed(0)}%`} />
+          <Resumen label="Pendiente" valor={`${calc.porcentajePendiente.toFixed(0)}%`} />
+          <Resumen label="Máximo posible" valor={calc.notaMaxima.toFixed(2)} />
         </div>
+        {calc.distribucionMsg && (
+          <p style={{ color: calc.distribucionOk ? C.green : C.highlightText, fontFamily: "Inter, sans-serif" }} className="text-sm -mt-3">
+            {calc.distribucionMsg}
+          </p>
+        )}
+
+        {/* Evaluaciones */}
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg">Evaluaciones</h3>
+            <BotonSecundario className="max-sm:hidden" onClick={agregarEvaluacion}><Plus size={15} /> Agregar evaluación</BotonSecundario>
+          </div>
+          <div style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="hidden sm:grid grid-cols-12 gap-2 text-xs font-medium pb-1">
+            <span className="col-span-5">Evaluación</span>
+            <span className="col-span-3">Porcentaje</span>
+            <span className="col-span-3">Nota</span>
+          </div>
+          {materia.evaluaciones.map((ev) => (
+            <EvaluacionRow key={ev.id} ev={ev} onChange={(v) => cambiarEvaluacion(ev.id, v)} onDelete={() => eliminarEvaluacion(ev.id)} />
+          ))}
+        </div>
+        </>
       )}
 
       <Fab label="Agregar evaluación" onClick={agregarEvaluacion} />

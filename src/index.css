@@ -8,3 +8,27 @@
   to { opacity: 1; transform: none; }
 }
 .entrada { animation: entrada 0.24s ease-out backwards; }
+
+/* Medidor de nota: un <input type="range"> transparente sobre las zonas de color.
+   Los colores repiten los tokens de src/tema.js (pine #2F5D45, white #FCFBF7). */
+.medidor { -webkit-appearance: none; appearance: none; background: transparent; margin: 0; cursor: pointer; touch-action: pan-y; }
+.medidor::-webkit-slider-runnable-track { background: transparent; height: 44px; }
+.medidor::-moz-range-track { background: transparent; height: 44px; }
+.medidor::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 30px; height: 30px; margin-top: 7px; border-radius: 999px;
+  background: #FCFBF7; border: 4px solid #2F5D45; box-shadow: 0 3px 8px rgba(31, 74, 53, 0.35);
+  transition: transform 0.15s ease;
+}
+.medidor::-moz-range-thumb {
+  width: 22px; height: 22px; border-radius: 999px; background: #FCFBF7; border: 4px solid #2F5D45;
+  box-shadow: 0 3px 8px rgba(31, 74, 53, 0.35); transition: transform 0.15s ease;
+}
+.medidor:active::-webkit-slider-thumb { transform: scale(1.12); }
+.medidor:active::-moz-range-thumb { transform: scale(1.12); }
+.medidor:focus-visible { outline: none; }
+.medidor:focus-visible::-webkit-slider-thumb { outline: 3px solid #1F4A35; outline-offset: 2px; }
+.medidor:focus-visible::-moz-range-thumb { outline: 3px solid #1F4A35; outline-offset: 2px; }
+
+/* Destello breve al llegar a una evaluación desde la barra de evaluaciones. */
+@keyframes destello { from { background-color: #DCEADD; } to { background-color: transparent; } }
+.destacada { animation: destello 1.2s ease-out; border-radius: 12px; }

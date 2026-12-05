@@ -45,6 +45,9 @@ export const ESTADOS = {
 export const PRIORIDAD_COLOR = { Alta: C.red, Media: C.highlight, Baja: C.pine };
 export const DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 
+// Zonas del medidor «nota necesaria» (coinciden con los estados: hasta 3.0, hasta 4.0 y hasta 5.0).
+export const ZONAS = { facil: "#BFD8BF", media: "#EBD59F", exigente: "#E3B3A6" };
+
 // Elevación suave compartida por todas las tarjetas.
 export const SOMBRA = "0 1px 2px rgba(32,40,31,0.05), 0 10px 24px -14px rgba(32,40,31,0.22)";
 export const SUPERFICIE = { background: C.white, border: `1px solid ${C.ruleSoft}`, boxShadow: SOMBRA };

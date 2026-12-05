@@ -20,7 +20,7 @@ describe("paleta: accesibilidad", () => {
 
   it("el texto de apoyo y de color es legible sobre todas las superficies (≥ 4.5:1)", () => {
     const textos = ["ink", "inkSoft", "slate", "green", "red", "highlightText", "pine"];
-    const superficies = ["white", "paper", "paperDark"];
+    const superficies = ["white", "paper", "paperDark", "pineMist"]; // pineMist: panel de materia aprobada
     for (const t of textos) for (const s of superficies) {
       expect(contraste(C[t], C[s]), `${t} sobre ${s}`).toBeGreaterThanOrEqual(4.5);
     }
