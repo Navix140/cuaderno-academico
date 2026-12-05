@@ -493,3 +493,32 @@ describe("Inicio: hoy y esta semana, materias y acciones rápidas", () => {
     expect(screen.getByRole("button", { name: /Agregar mi primer evento/ })).toBeTruthy();
   });
 });
+
+describe("formulario de evento: estable y accesible", () => {
+  it("al abrirlo desde Inicio vive en <body> y es un diálogo (no se deforma con la animación de entrada)", async () => {
+    await abrirApp();
+    fireEvent.click(screen.getByRole("button", { name: /^Nuevo evento$/ }));
+    const dialogo = await screen.findByRole("dialog", { name: "Nuevo evento" });
+    expect(dialogo.getAttribute("aria-modal")).toBe("true");
+    expect(dialogo.parentElement.parentElement).toBe(document.body); // capa oscura → cuerpo
+  });
+
+  it("ningún elemento fijo (botón flotante, formulario) queda dentro de la sección animada", async () => {
+    await abrirApp();
+    fireEvent.click(screen.getByRole("button", { name: /^Nuevo evento$/ }));
+    await screen.findByRole("dialog");
+    expect(document.querySelectorAll(".entrada .fixed").length).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(document.querySelectorAll(".entrada .fixed").length).toBe(0);
+  });
+
+  it("Escape lo cierra sin guardar nada", async () => {
+    await abrirApp();
+    nav("Calendario");
+    fireEvent.click(boton(/Nuevo evento/));
+    await screen.findByRole("dialog");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(guardado().eventos).toEqual([]);
+  });
+});

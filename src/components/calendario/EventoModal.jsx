@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { TIPOS_EVENTO, PRIORIDADES } from "../../lib/datos.js";
 import { C } from "../../tema.js";
@@ -15,15 +16,25 @@ export function EventoModal({ inicial, onSave, onClose }) {
     if (error) setError("");
   };
 
-  return (
+  // Escape cierra el formulario
+  useEffect(() => {
+    const alTeclear = (e) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", alTeclear);
+    return () => document.removeEventListener("keydown", alTeclear);
+  }, [onClose]);
+
+  const modal = (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(32,40,31,0.45)" }} onClick={onClose}>
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titulo-evento-modal"
         style={{ background: C.paper, border: `1px solid ${C.rule}` }}
         className="rounded-control w-full max-w-md p-5 flex flex-col gap-3 modal-caja overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg">
+          <h3 id="titulo-evento-modal" style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg">
             {inicial.id ? "Editar evento" : "Nuevo evento"}
           </h3>
           <button onClick={onClose} aria-label="Cerrar" style={{ color: C.slate }} className="inline-flex items-center justify-center max-sm:w-11 max-sm:h-11 max-sm:-mr-2"><X size={18} /></button>
@@ -78,4 +89,7 @@ export function EventoModal({ inicial, onSave, onClose }) {
       </div>
     </div>
   );
+
+  // En el <body>: así ningún contenedor animado (la entrada de cada sección) deforma la capa fija.
+  return typeof document === "undefined" ? modal : createPortal(modal, document.body);
 }
