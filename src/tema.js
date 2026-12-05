@@ -43,6 +43,12 @@ export const ESTADOS = {
 };
 
 export const PRIORIDAD_COLOR = { Alta: C.red, Media: C.highlight, Baja: C.pine };
+// Etiquetas de los eventos en el calendario: texto y fondo por prioridad.
+export const PRIORIDAD_CHIP = {
+  Alta: { fg: C.red, bg: C.redBg },
+  Media: { fg: C.yellow, bg: C.yellowBg },
+  Baja: { fg: C.green, bg: C.greenBg },
+};
 export const DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 
 // Zonas del medidor «nota necesaria» (coinciden con los estados: hasta 3.0, hasta 4.0 y hasta 5.0).

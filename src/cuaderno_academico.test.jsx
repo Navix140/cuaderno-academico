@@ -2,6 +2,7 @@ import React from "react";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import App from "./cuaderno_academico.jsx";
+import { fmtFechaLarga } from "./lib/fechas.js";
 
 const CLAVE = "cuaderno-academico";
 const guardado = () => JSON.parse(localStorage.getItem(CLAVE));
@@ -150,7 +151,8 @@ describe("calendario", () => {
     fireEvent.change(screen.getByPlaceholderText(/Parcial de Cálculo/), { target: { value: "Parcial de prueba" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
-    expect(await screen.findByText("Parcial de prueba")).toBeTruthy();
+    // el título aparece en la etiqueta del día y en el panel del día
+    expect((await screen.findAllByText("Parcial de prueba")).length).toBeGreaterThanOrEqual(1);
     await waitFor(() => expect(guardado().eventos.some((e) => e.titulo === "Parcial de prueba")).toBe(true));
   });
 
@@ -160,10 +162,10 @@ describe("calendario", () => {
     localStorage.setItem(CLAVE, JSON.stringify({ materias: [], eventos: [{ id: "e1", titulo: "Entrega X", fecha: iso, tipo: "Entrega", prioridad: "Alta" }] }));
     await abrirApp();
     nav("Calendario");
-    expect(await screen.findByText("Entrega X")).toBeTruthy();
+    expect((await screen.findAllByText("Entrega X")).length).toBeGreaterThanOrEqual(1);
     fireEvent.click(screen.getByRole("button", { name: "Eliminar evento" }));
     fireEvent.click(screen.getByRole("button", { name: "Sí" }));
-    await waitFor(() => expect(screen.queryByText("Entrega X")).toBeNull());
+    await waitFor(() => expect(screen.queryAllByText("Entrega X")).toHaveLength(0));
   });
 
   it("navega entre meses", async () => {
@@ -244,7 +246,7 @@ describe("calendario: panel del día y agenda", () => {
     localStorage.setItem(CLAVE, JSON.stringify(eventosDePrueba()));
     await abrirApp();
     nav("Calendario");
-    const celda = screen.getAllByRole("button", { name: /^\d{1,2} de [a-z]+/ }).find((b) => b.getAttribute("aria-pressed") === "false" && b.style.opacity === "1");
+    const celda = screen.getAllByRole("button", { name: /^\d{1,2} de [a-z]+/ }).find((b) => b.getAttribute("aria-pressed") === "false" && b.parentElement.style.opacity === "1");
     fireEvent.click(celda);
     const titulo = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent).join(" | ");
     expect(titulo).not.toMatch(/\bDe\b/);
@@ -257,7 +259,7 @@ describe("calendario: panel del día y agenda", () => {
     await abrirApp();
     nav("Calendario");
     expect(screen.getByRole("heading", { level: 3, name: "Hoy" })).toBeTruthy();
-    expect(screen.getByText("Evento de hoy")).toBeTruthy();
+    expect(screen.getAllByText("Evento de hoy").length).toBeGreaterThanOrEqual(2); // etiqueta del día + panel
   });
 
   it("la agenda lista solo lo próximo, agrupado por día, y puede incluir los anteriores", async () => {
@@ -520,5 +522,67 @@ describe("formulario de evento: estable y accesible", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(guardado().eventos).toEqual([]);
+  });
+});
+
+describe("calendario (mes): etiquetas, botón «+» y leyenda", () => {
+  const hoyIso = () => isoDesplazado(0);
+  const evento = (id, titulo, extra = {}) => ({ id, titulo, fecha: hoyIso(), tipo: "Examen", prioridad: "Alta", descripcion: "", ...extra });
+  const guardar = (eventos) => localStorage.setItem(CLAVE, JSON.stringify({ materias: [], eventos }));
+  const celdaDeHoy = () => screen.getByRole("button", { name: new RegExp(`^${fmtFechaLarga(hoyIso())}`) });
+
+  it("cada día muestra etiquetas con el título, ordenadas por hora, y cuenta las que no caben", async () => {
+    guardar([
+      evento("a", "Taller de tarde", { hora: "16:00" }), evento("b", "Parcial de mañana", { hora: "08:00" }),
+      evento("c", "Quiz", { hora: "10:00" }), evento("d", "Entrega", { hora: "18:00" }), evento("e", "Otro", { hora: "19:00" }),
+    ]);
+    await abrirApp();
+    nav("Calendario");
+    const celda = within(celdaDeHoy());
+    expect(celda.getByText("Parcial de mañana").title).toBe("08:00 · Parcial de mañana"); // la hora va en el tooltip
+    expect(celda.getByText("Quiz")).toBeTruthy();
+    expect(celda.queryByText("Taller de tarde")).toBeNull(); // no cabe: se resume
+    expect(celda.getByText("+3 más")).toBeTruthy();
+    expect(celdaDeHoy().getAttribute("aria-label")).toContain("5 eventos");
+  });
+
+  it("si solo sobra un evento se muestra completo en lugar de «+1 más»", async () => {
+    guardar([evento("a", "Uno", { hora: "08:00" }), evento("b", "Dos", { hora: "09:00" }), evento("c", "Tres", { hora: "10:00" })]);
+    await abrirApp();
+    nav("Calendario");
+    const celda = within(celdaDeHoy());
+    expect(celda.getByText("Tres")).toBeTruthy();
+    expect(celda.queryByText(/más$/)).toBeNull();
+  });
+
+  it("el «+» de un día abre el formulario ya con esa fecha", async () => {
+    await abrirApp();
+    nav("Calendario");
+    fireEvent.click(screen.getByRole("button", { name: `Agregar evento el ${fmtFechaLarga(hoyIso())}` }));
+    expect(await screen.findByRole("dialog", { name: "Nuevo evento" })).toBeTruthy();
+    expect(screen.getByDisplayValue(hoyIso())).toBeTruthy();
+  });
+
+  it("el «+» no selecciona otro día por accidente ni deja eventos a medias", async () => {
+    await abrirApp();
+    nav("Calendario");
+    fireEvent.click(screen.getByRole("button", { name: `Agregar evento el ${fmtFechaLarga(hoyIso())}` }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+    expect(guardado().eventos).toEqual([]);
+  });
+
+  it("muestra la leyenda de prioridades", async () => {
+    await abrirApp();
+    nav("Calendario");
+    expect(screen.getByText("Prioridad:")).toBeTruthy();
+    for (const p of ["Alta", "Media", "Baja"]) expect(screen.getAllByText(p).length).toBeGreaterThan(0);
+  });
+
+  it("hoy se marca con un círculo de color en el número", async () => {
+    await abrirApp();
+    nav("Calendario");
+    const numero = celdaDeHoy().querySelector("span");
+    expect(numero.className).toContain("rounded-full");
+    expect(numero.style.background).not.toBe("transparent");
   });
 });

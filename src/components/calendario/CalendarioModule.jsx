@@ -1,12 +1,13 @@
 import { useState, useMemo, useRef } from "react";
-import { Plus, ChevronLeft, ChevronRight } from "lucide-react";
-import { MESES, isoLocal, parseIsoLocal, fmtFechaLarga, etiquetaDia } from "../../lib/fechas.js";
+import { Plus } from "lucide-react";
+import { isoLocal, parseIsoLocal, fmtFechaLarga, etiquetaDia } from "../../lib/fechas.js";
 import { useHoy } from "../../lib/useHoy.js";
 import { uid } from "../../lib/datos.js";
-import { C, DIAS_SEMANA, PRIORIDAD_COLOR, SUPERFICIE } from "../../tema.js";
+import { C, SUPERFICIE } from "../../tema.js";
 import { BotonPrimario, Fab } from "../ui.jsx";
 import { EventoModal } from "./EventoModal.jsx";
 import { EventoItem } from "./EventoItem.jsx";
+import { CuadriculaMes } from "./CuadriculaMes.jsx";
 
 const plantillaEvento = (fecha) => ({ titulo: "", fecha, hora: "", tipo: "Examen", prioridad: "Media", descripcion: "" });
 
@@ -108,52 +109,20 @@ export function CalendarioModule({ eventos, setEventos, diaInicial, accionInicia
 
       {vista === "mes" ? (
         <div className="flex flex-col lg:flex-row gap-5">
-          {/* Grid del mes */}
-          <div style={SUPERFICIE} className="rounded-card p-4 flex-1">
-            <div className="flex items-center justify-between mb-3">
-              <button onClick={() => setCursor(new Date(year, month - 1, 1))} aria-label="Mes anterior" style={{ color: C.inkSoft }} className="inline-flex items-center justify-center w-11 h-11 -ml-2 hover:opacity-70"><ChevronLeft size={20} /></button>
-              <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg">{MESES[month]} {year}</h3>
-              <button onClick={() => setCursor(new Date(year, month + 1, 1))} aria-label="Mes siguiente" style={{ color: C.inkSoft }} className="inline-flex items-center justify-center w-11 h-11 -mr-2 hover:opacity-70"><ChevronRight size={20} /></button>
-            </div>
-
-            <div style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="grid grid-cols-7 text-xs font-medium mb-1">
-              {DIAS_SEMANA.map((d) => <div key={d} className="text-center py-1">{d}</div>)}
-            </div>
-
-            <div className="grid grid-cols-7 gap-1">
-              {celdas.map(({ date, iso, current }) => {
-                const evs = eventosPorDia(iso);
-                const seleccionado = iso === diaSeleccionado;
-                const esHoy = iso === hoy;
-                return (
-                  <button
-                    key={iso}
-                    onClick={() => seleccionarDia(iso)}
-                    aria-pressed={seleccionado}
-                    aria-label={`${fmtFechaLarga(iso)}${evs.length ? `, ${evs.length} ${evs.length === 1 ? "evento" : "eventos"}` : ""}`}
-                    style={{
-                      background: seleccionado ? C.pine : "transparent",
-                      border: esHoy && !seleccionado ? `1px solid ${C.pine}` : "1px solid transparent",
-                      opacity: current ? 1 : 0.5,
-                      minHeight: 64,
-                    }}
-                    className="rounded-control p-1.5 flex flex-col items-start text-left hover:bg-black/[0.04] transition-colors"
-                  >
-                    <span style={{ color: seleccionado ? C.white : C.ink, fontFamily: "Inter, sans-serif" }} className={`text-xs tabular-nums ${esHoy ? "font-bold" : "font-medium"}`}>{date.getDate()}</span>
-                    <div className="flex flex-wrap gap-0.5 mt-1">
-                      {evs.slice(0, 3).map((e) => (
-                        <span key={e.id} style={{ background: seleccionado ? C.white : PRIORIDAD_COLOR[e.prioridad] }} className="w-1.5 h-1.5 rounded-full" />
-                      ))}
-                      {evs.length > 3 && <span style={{ color: seleccionado ? C.white : C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-[10px]">+{evs.length - 3}</span>}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <CuadriculaMes
+            year={year}
+            month={month}
+            celdas={celdas}
+            eventosPorDia={eventosPorDia}
+            diaSeleccionado={diaSeleccionado}
+            hoy={hoy}
+            onSeleccionar={seleccionarDia}
+            onNuevoEnDia={(iso) => { setDiaSeleccionado(iso); nuevoEvento(iso); }}
+            onCambiarMes={(delta) => setCursor(new Date(year, month + delta, 1))}
+          />
 
           {/* Panel del día */}
-          <div ref={panelRef} style={SUPERFICIE} className="rounded-card p-4 w-full lg:w-80 shrink-0">
+          <div ref={panelRef} style={SUPERFICIE} className="rounded-card p-4 w-full lg:w-72 shrink-0">
             <h3 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg first-letter:uppercase">{tituloDia}</h3>
             <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className={`text-xs mb-3 ${etiquetaCorta ? "" : "hidden"}`}>{fmtFechaLarga(diaSeleccionado)}</p>
             {!etiquetaCorta && <div className="mb-3" />}

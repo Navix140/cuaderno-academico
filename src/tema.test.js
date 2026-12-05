@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { C, ESTADOS, PRIORIDAD_COLOR } from "./tema.js";
+import { C, ESTADOS, PRIORIDAD_CHIP, PRIORIDAD_COLOR } from "./tema.js";
 
 const luminancia = (hex) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -23,6 +23,12 @@ describe("paleta: accesibilidad", () => {
     const superficies = ["white", "paper", "paperDark", "pineMist"]; // pineMist: panel de materia aprobada
     for (const t of textos) for (const s of superficies) {
       expect(contraste(C[t], C[s]), `${t} sobre ${s}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("las etiquetas de prioridad del calendario son legibles (≥ 4.5:1)", () => {
+    for (const [prioridad, { fg, bg }] of Object.entries(PRIORIDAD_CHIP)) {
+      expect(contraste(fg, bg), prioridad).toBeGreaterThanOrEqual(4.5);
     }
   });
 
