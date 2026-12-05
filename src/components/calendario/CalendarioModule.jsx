@@ -8,13 +8,15 @@ import { BotonPrimario, Fab } from "../ui.jsx";
 import { EventoModal } from "./EventoModal.jsx";
 import { EventoItem } from "./EventoItem.jsx";
 
-export function CalendarioModule({ eventos, setEventos, diaInicial }) {
+const plantillaEvento = (fecha) => ({ titulo: "", fecha, hora: "", tipo: "Examen", prioridad: "Media", descripcion: "" });
+
+export function CalendarioModule({ eventos, setEventos, diaInicial, accionInicial }) {
   const hoy = useHoy();
   const [cursor, setCursor] = useState(diaInicial ? parseIsoLocal(diaInicial) : new Date());
   const [diaSeleccionado, setDiaSeleccionado] = useState(diaInicial || hoy);
   const [vista, setVista] = useState("mes"); // "mes" | "agenda"
   const [verAnteriores, setVerAnteriores] = useState(false);
-  const [modal, setModal] = useState(null); // {id?, ...} | null
+  const [modal, setModal] = useState(() => (accionInicial === "nuevo-evento" ? plantillaEvento(diaInicial || hoy) : null)); // {id?, ...} | null
   const [confirmarId, setConfirmarId] = useState(null);
   const panelRef = useRef(null);
 
@@ -49,7 +51,7 @@ export function CalendarioModule({ eventos, setEventos, diaInicial }) {
     return [...mapa.entries()];
   }, [eventos, hoy, verAnteriores]);
 
-  const nuevoEvento = (fecha) => setModal({ titulo: "", fecha, hora: "", tipo: "Examen", prioridad: "Media", descripcion: "" });
+  const nuevoEvento = (fecha) => setModal(plantillaEvento(fecha));
   const guardarEvento = (form) => {
     if (form.id) setEventos(eventos.map((e) => (e.id === form.id ? form : e)));
     else setEventos([...eventos, { ...form, id: uid() }]);

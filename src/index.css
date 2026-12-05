@@ -32,3 +32,6 @@
 /* Destello breve al llegar a una evaluación desde la barra de evaluaciones. */
 @keyframes destello { from { background-color: #DCEADD; } to { background-color: transparent; } }
 .destacada { animation: destello 1.2s ease-out; border-radius: 12px; }
+
+/* Las tarjetas de Inicio entran en cascada (cada una con su retraso). */
+.escalonada { animation: entrada 0.34s ease-out backwards; animation-delay: var(--retraso, 0ms); }

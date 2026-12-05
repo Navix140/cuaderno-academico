@@ -9,10 +9,10 @@ import { MateriaDetalle } from "./MateriaDetalle.jsx";
 /* ============================================================
    MÓDULO NOTAS
    ============================================================ */
-export function NotasModule({ materias, setMaterias, focoInicial }) {
+export function NotasModule({ materias, setMaterias, focoInicial, accionInicial }) {
   const [abiertaId, setAbiertaId] = useState(focoInicial || null);
   const [nuevoNombre, setNuevoNombre] = useState("");
-  const [creando, setCreando] = useState(false);
+  const [creando, setCreando] = useState(accionInicial === "nueva-materia");
 
   const materiaAbierta = materias.find((m) => m.id === abiertaId);
 

@@ -15,10 +15,12 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [focoMateriaId, setFocoMateriaId] = useState(null);
   const [focoFecha, setFocoFecha] = useState(null);
+  const [accion, setAccion] = useState(null); // "nueva-materia" | "nuevo-evento" (desde Inicio)
 
-  const irAMateria = (id) => { setFocoMateriaId(id); setTab("notas"); };
-  const irAFecha = (iso) => { setFocoFecha(iso); setTab("calendario"); };
-  const irATab = (id) => { setFocoMateriaId(null); setFocoFecha(null); setTab(id); };
+  const irAMateria = (id) => { setAccion(null); setFocoMateriaId(id); setTab("notas"); };
+  const irAFecha = (iso) => { setAccion(null); setFocoFecha(iso); setTab("calendario"); };
+  const irATab = (id) => { setAccion(null); setFocoMateriaId(null); setFocoFecha(null); setTab(id); };
+  const irAAccion = (id, a) => { setFocoMateriaId(null); setFocoFecha(null); setAccion(a); setTab(id); };
 
   // Al cambiar de sección empezamos arriba (en móvil se conservaba el scroll anterior).
   useEffect(() => {
@@ -107,11 +109,11 @@ export default function App() {
           {!loaded ? (
             <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm">Cargando…</p>
           ) : tab === "inicio" ? (
-            <Dashboard materias={materias} eventos={eventos} setTab={setTab} irAMateria={irAMateria} irAFecha={irAFecha} />
+            <Dashboard materias={materias} eventos={eventos} irATab={irATab} irAMateria={irAMateria} irAFecha={irAFecha} irAAccion={irAAccion} />
           ) : tab === "notas" ? (
-            <NotasModule materias={materias} setMaterias={setMaterias} focoInicial={focoMateriaId} />
+            <NotasModule materias={materias} setMaterias={setMaterias} focoInicial={focoMateriaId} accionInicial={accion} />
           ) : (
-            <CalendarioModule eventos={eventos} setEventos={setEventos} diaInicial={focoFecha} />
+            <CalendarioModule eventos={eventos} setEventos={setEventos} diaInicial={focoFecha} accionInicial={accion} />
           )}
           </div>
         </ErrorBoundary>

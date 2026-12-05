@@ -10,7 +10,7 @@ const boton = (nombre) => screen.getAllByRole("button", { name: nombre })[0];
 
 async function abrirApp() {
   render(<App />);
-  await screen.findByText("Bienvenido de vuelta");
+  await screen.findByRole("heading", { level: 2, name: /^(Buenos días|Buenas tardes|Buenas noches)$/ });
 }
 
 beforeEach(() => {
@@ -50,7 +50,8 @@ describe("arranque y datos guardados", () => {
       eventos: [],
     }));
     await abrirApp();
-    expect(screen.getByText("2.50")).toBeTruthy(); // 5.0 × 50%
+    // la nota 99 se recorta a 5.0 → acumulada 2.50 → para llegar a 3.0 necesitas 1.00 en el 50% restante
+    expect(screen.getByText("1.00")).toBeTruthy();
   });
 });
 
@@ -387,5 +388,108 @@ describe("pantalla de materia: panel de estado, medidor y barra", () => {
     await abrirMateria();
     expect(screen.getByText("Sin repartir")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Vacía: 0%/ })).toBeNull();
+  });
+});
+
+describe("Inicio: hoy y esta semana, materias y acciones rápidas", () => {
+  const evento = (id, titulo, dias, extra = {}) => ({ id, titulo, fecha: isoDesplazado(dias), tipo: "Examen", prioridad: "Alta", descripcion: "", ...extra });
+  const guardarTodo = (materias, eventos) => localStorage.setItem(CLAVE, JSON.stringify({ materias, eventos }));
+  const materia = (id, nombre, evaluaciones) => ({ id, nombre, notaMinima: 3, evaluaciones });
+  const ev = (id, porcentaje, nota = "") => ({ id, nombre: id, porcentaje, nota });
+
+  it("el saludo depende de la hora y resume lo que tienes hoy", async () => {
+    guardarTodo([], [evento("a", "Parcial de Cálculo", 0, { hora: "14:00" }), evento("b", "Taller", 2)]);
+    await abrirApp();
+    expect(screen.getByText("Hoy tienes 1 actividad y 1 más en los próximos días.")).toBeTruthy();
+  });
+
+  it("la semana agrupa por día y rotula Hoy / Mañana / En N días", async () => {
+    guardarTodo([], [evento("a", "Parcial de Cálculo", 0, { hora: "14:00" }), evento("b", "Quiz de Estadística", 1), evento("c", "Presentación", 4)]);
+    await abrirApp();
+    const semana = within(screen.getByRole("region", { name: "Hoy y esta semana" }));
+    expect(semana.getByText("Parcial de Cálculo")).toBeTruthy();
+    expect(semana.getByText("Hoy")).toBeTruthy();
+    expect(semana.getByText("Mañana")).toBeTruthy();
+    expect(semana.getByText("En 4 días")).toBeTruthy();
+  });
+
+  it("solo muestra los próximos 7 días; si no hay nada, dice «Semana tranquila» y ofrece lo siguiente", async () => {
+    guardarTodo([], [evento("lejos", "Final de Estadística", 20), evento("pasado", "Evento viejo", -3)]);
+    await abrirApp();
+    const semana = within(screen.getByRole("region", { name: "Hoy y esta semana" }));
+    expect(semana.getByText("Semana tranquila")).toBeTruthy();
+    expect(semana.getByText("Final de Estadística")).toBeTruthy();
+    expect(semana.queryByText("Evento viejo")).toBeNull();
+    expect(screen.getByText(/Semana tranquila: no tienes actividades en los próximos 7 días\./)).toBeTruthy();
+  });
+
+  it("tocar un evento abre el calendario en ese día", async () => {
+    guardarTodo([], [evento("a", "Entrega de Ética", 2)]);
+    await abrirApp();
+    fireEvent.click(within(screen.getByRole("region", { name: "Hoy y esta semana" })).getByText("Entrega de Ética"));
+    expect(await screen.findByRole("heading", { level: 2, name: "Calendario" })).toBeTruthy();
+    expect(screen.getAllByText("Entrega de Ética").length).toBeGreaterThan(0);
+  });
+
+  it("las materias van por orden de atención y las vacías al final", async () => {
+    guardarTodo([
+      materia("v", "Materia vacía", []),
+      materia("b", "Materia bien", [ev("x", 30, 3.5), ev("y", 30), ev("z", 40)]),
+      materia("i", "Materia imposible", [ev("x", 50, 0.5), ev("y", 50)]),
+    ], []);
+    await abrirApp();
+    const esperado = ["Materia imposible", "Materia bien", "Materia vacía"];
+    const nombres = within(screen.getByRole("region", { name: "Mis materias" })).getAllByRole("button")
+      .map((b) => esperado.find((n) => b.textContent.startsWith(n))).filter(Boolean);
+    expect(nombres).toEqual(esperado);
+  });
+
+  it("cada materia muestra su dato clave (necesitas / máximo / acumulada)", async () => {
+    guardarTodo([materia("b", "Cálculo", [ev("x", 30, 3.5), ev("y", 30), ev("z", 40)])], []);
+    await abrirApp();
+    const panel = within(screen.getByRole("region", { name: "Mis materias" }));
+    expect(panel.getByText("Necesitas")).toBeTruthy();
+    expect(panel.getByText("2.79")).toBeTruthy();
+    expect(panel.getByText("Evaluado 30%")).toBeTruthy();
+  });
+
+  it("«Nuevo evento» desde Inicio abre directamente el formulario en el calendario", async () => {
+    await abrirApp();
+    fireEvent.click(screen.getByRole("button", { name: /^Nuevo evento$/ }));
+    expect(await screen.findByPlaceholderText(/Parcial de Cálculo/)).toBeTruthy();
+  });
+
+  it("«Nueva materia» desde Inicio abre directamente el formulario de Notas", async () => {
+    await abrirApp();
+    fireEvent.click(screen.getByRole("button", { name: /^Nueva materia$/ }));
+    expect(await screen.findByPlaceholderText(/Nombre de la materia/)).toBeTruthy();
+  });
+
+  it("la acción rápida no se repite al volver a la sección con el menú", async () => {
+    await abrirApp();
+    fireEvent.click(screen.getByRole("button", { name: /^Nuevo evento$/ }));
+    await screen.findByPlaceholderText(/Parcial de Cálculo/);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    nav("Inicio");
+    nav("Calendario");
+    expect(screen.queryByPlaceholderText(/Parcial de Cálculo/)).toBeNull();
+  });
+
+  it("la primera vez la guía va arriba y abierta; con datos queda abajo y cerrada", async () => {
+    guardarTodo([], []);
+    await abrirApp();
+    expect(screen.getByRole("button", { name: /Cómo usar tu cuaderno/ }).getAttribute("aria-expanded")).toBe("true");
+    cleanup();
+    guardarTodo([materia("a", "Física", [ev("x", 100)])], []);
+    await abrirApp();
+    expect(screen.getByRole("button", { name: /Cómo usar tu cuaderno/ }).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("sin materias ni eventos ofrece crear la primera de cada una", async () => {
+    guardarTodo([], []);
+    await abrirApp();
+    expect(screen.getByText("Todo listo para empezar el semestre.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Crear mi primera materia/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Agregar mi primer evento/ })).toBeTruthy();
   });
 });

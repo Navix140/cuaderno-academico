@@ -27,10 +27,13 @@ export const diasEntre = (a, b) => {
   return Math.round((Date.UTC(yb, mb - 1, db) - Date.UTC(ya, ma - 1, da)) / 86400000);
 };
 
+// "miércoles, 9 de diciembre".
+export const fechaConDia = (iso) => `${DIAS_LARGOS[parseIsoLocal(iso).getDay()]}, ${fmtFechaLarga(iso)}`;
+
 // "Hoy", "Mañana" o "miércoles, 9 de diciembre".
 export const etiquetaDia = (iso, hoyIso) => {
   const d = diasEntre(hoyIso, iso);
   if (d === 0) return "Hoy";
   if (d === 1) return "Mañana";
-  return `${DIAS_LARGOS[parseIsoLocal(iso).getDay()]}, ${fmtFechaLarga(iso)}`;
+  return fechaConDia(iso);
 };
