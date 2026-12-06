@@ -1,6 +1,6 @@
-import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { calcularMateria } from "../../lib/calculos.js";
+import { useConfirmar } from "../../lib/useConfirmar.js";
 import { C, SUPERFICIE } from "../../tema.js";
 import { BarraProgreso, EstadoPill } from "../ui.jsx";
 
@@ -9,7 +9,7 @@ import { BarraProgreso, EstadoPill } from "../ui.jsx";
    ============================================================ */
 export function MateriaCard({ materia, onOpen, onDelete }) {
   const calc = calcularMateria(materia);
-  const [confirmar, setConfirmar] = useState(false);
+  const [confirmar, setConfirmar] = useConfirmar();
   return (
     <div
       style={SUPERFICIE}

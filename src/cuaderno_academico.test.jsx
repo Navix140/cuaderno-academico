@@ -2,7 +2,7 @@ import React from "react";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import App from "./cuaderno_academico.jsx";
-import { fmtFechaLarga } from "./lib/fechas.js";
+import { MESES, fmtFechaLarga } from "./lib/fechas.js";
 
 const CLAVE = "cuaderno-academico";
 const guardado = () => JSON.parse(localStorage.getItem(CLAVE));
@@ -584,5 +584,68 @@ describe("calendario (mes): etiquetas, botón «+» y leyenda", () => {
     const numero = celdaDeHoy().querySelector("span");
     expect(numero.className).toContain("rounded-full");
     expect(numero.style.background).not.toBe("transparent");
+  });
+});
+
+describe("estados vacíos, eliminar con doble clic y detalles", () => {
+  const abrirDetalle = async (evaluaciones) => {
+    localStorage.setItem(CLAVE, JSON.stringify({ materias: [{ id: "m1", nombre: "Física", notaMinima: 3, evaluaciones }], eventos: [] }));
+    await abrirApp();
+    nav("Notas");
+    fireEvent.click(screen.getAllByText("Física")[0]);
+    await screen.findByText("Volver a materias");
+  };
+
+  it("sin materias: ilustración decorativa, mensaje y botón que abre el formulario", async () => {
+    localStorage.setItem(CLAVE, JSON.stringify({ materias: [], eventos: [] }));
+    await abrirApp();
+    nav("Notas");
+    expect(screen.getByText("Tu cuaderno está listo")).toBeTruthy();
+    expect(document.querySelector('svg[aria-hidden="true"][viewBox="0 0 160 120"]')).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Crear mi primera materia/ }));
+    expect(await screen.findByPlaceholderText(/Nombre de la materia/)).toBeTruthy();
+  });
+
+  it("la agenda vacía tiene su ilustración y su mensaje", async () => {
+    localStorage.setItem(CLAVE, JSON.stringify({ materias: [], eventos: [] }));
+    await abrirApp();
+    nav("Calendario");
+    fireEvent.click(screen.getByRole("button", { name: "Agenda" }));
+    expect(screen.getByText("Tu agenda está libre")).toBeTruthy();
+    expect(screen.getByText("Todavía no tienes eventos programados.")).toBeTruthy();
+  });
+
+  it("eliminar una evaluación pide el segundo toque y el primero solo la «arma»", async () => {
+    await abrirDetalle([{ id: "a", nombre: "Parcial", porcentaje: 50, nota: 4 }, { id: "b", nombre: "Final", porcentaje: 50, nota: "" }]);
+    const borrar = screen.getAllByRole("button", { name: "Eliminar evaluación" })[0];
+    fireEvent.click(borrar);
+    expect(screen.getAllByLabelText("Nombre de la evaluación")).toHaveLength(2); // todavía están las dos
+    const confirmar = screen.getByRole("button", { name: /Toca de nuevo para eliminar/ });
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(screen.getAllByLabelText("Nombre de la evaluación")).toHaveLength(1));
+    expect(guardado().materias[0].evaluaciones.map((e) => e.id)).toEqual(["b"]);
+  });
+
+  it("al agregar una evaluación, su nombre queda enfocado y seleccionado para escribir encima", async () => {
+    await abrirDetalle([{ id: "a", nombre: "Parcial", porcentaje: 50, nota: "" }]);
+    fireEvent.click(boton(/Agregar evaluación/));
+    await waitFor(() => expect(screen.getAllByLabelText("Nombre de la evaluación")).toHaveLength(2));
+    const enfocado = document.activeElement;
+    expect(enfocado.getAttribute("aria-label")).toBe("Nombre de la evaluación");
+    expect(enfocado.value).toBe("Nueva evaluación");
+    expect(enfocado.closest("[data-fila]").classList.contains("destacada")).toBe(true);
+  });
+
+  it("al guardar un evento en otro mes, el calendario se mueve a su fecha", async () => {
+    await abrirApp();
+    nav("Calendario");
+    const lejos = new Date(); lejos.setMonth(lejos.getMonth() + 2, 15);
+    const iso = `${lejos.getFullYear()}-${String(lejos.getMonth() + 1).padStart(2, "0")}-15`;
+    fireEvent.click(boton(/Nuevo evento/));
+    fireEvent.change(screen.getByPlaceholderText(/Parcial de Cálculo/), { target: { value: "Evento lejano" } });
+    fireEvent.change(screen.getByDisplayValue(isoDesplazado(0)), { target: { value: iso } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByRole("heading", { level: 3, name: `${MESES[lejos.getMonth()]} ${lejos.getFullYear()}` })).toBeTruthy();
+    expect(screen.getAllByText("Evento lejano").length).toBeGreaterThan(0);
   });
 });

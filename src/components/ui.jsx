@@ -34,7 +34,7 @@ export function BotonPrimario({ children, onClick, style, type = "button", class
       type={type}
       onClick={onClick}
       style={{ background: C.pine, color: C.white, fontFamily: "Inter, sans-serif", ...style }}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-control px-3.5 py-2 text-sm font-medium shadow-sm hover:brightness-110 hover:shadow-md active:scale-[0.97] transition max-sm:min-h-[44px] ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 [&>svg]:shrink-0 rounded-control px-3.5 py-2 text-sm font-medium shadow-sm hover:brightness-110 hover:shadow-md active:scale-[0.97] transition max-sm:min-h-[44px] ${className}`}
     >
       {children}
     </button>
@@ -46,7 +46,7 @@ export function BotonSecundario({ children, onClick, style, className = "" }) {
     <button
       onClick={onClick}
       style={{ color: C.ink, border: `1px solid ${C.rule}`, fontFamily: "Inter, sans-serif", ...style }}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-control px-3.5 py-2 text-sm font-medium hover:bg-black/[0.04] active:scale-[0.97] transition max-sm:min-h-[44px] ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 [&>svg]:shrink-0 rounded-control px-3.5 py-2 text-sm font-medium hover:bg-black/[0.04] active:scale-[0.97] transition max-sm:min-h-[44px] ${className}`}
     >
       {children}
     </button>

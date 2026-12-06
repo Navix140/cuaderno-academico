@@ -1,6 +1,7 @@
 import { BookOpen, Plus } from "lucide-react";
 import { datoDestacado, ordenarPorAtencion } from "../../lib/inicioVista.js";
 import { C, ESTADOS, SUPERFICIE } from "../../tema.js";
+import { EstadoVacio } from "../Ilustracion.jsx";
 import { BarraProgreso, BotonPrimario, EstadoPill } from "../ui.jsx";
 
 /* ============================================================
@@ -23,10 +24,9 @@ export function PanelMaterias({ materias, irAMateria, onNuevaMateria, onVerTodas
       </div>
 
       {materias.length === 0 ? (
-        <div className="p-5 flex flex-col gap-3 items-start">
-          <p style={{ color: C.inkSoft, ...fuente }} className="text-sm">Aún no has creado ninguna materia.</p>
-          <BotonPrimario onClick={onNuevaMateria}><Plus size={15} /> Crear mi primera materia</BotonPrimario>
-        </div>
+        <EstadoVacio compacto ilustracion="cuaderno" accion={<BotonPrimario onClick={onNuevaMateria}><Plus size={15} /> Crear mi primera materia</BotonPrimario>}>
+          Aún no has creado ninguna materia.
+        </EstadoVacio>
       ) : (
         <>
           <div className="flex flex-col">

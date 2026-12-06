@@ -6,6 +6,7 @@ import { uid } from "../../lib/datos.js";
 import { C, SUPERFICIE } from "../../tema.js";
 import { BotonPrimario, Fab } from "../ui.jsx";
 import { EventoModal } from "./EventoModal.jsx";
+import { EstadoVacio } from "../Ilustracion.jsx";
 import { EventoItem } from "./EventoItem.jsx";
 import { CuadriculaMes } from "./CuadriculaMes.jsx";
 
@@ -57,6 +58,9 @@ export function CalendarioModule({ eventos, setEventos, diaInicial, accionInicia
     if (form.id) setEventos(eventos.map((e) => (e.id === form.id ? form : e)));
     else setEventos([...eventos, { ...form, id: uid() }]);
     setModal(null);
+    // Si el evento cae en otro día o mes, el calendario se mueve allí para que se vea.
+    setDiaSeleccionado(form.fecha);
+    setCursor(parseIsoLocal(form.fecha));
   };
   const eliminarEvento = (id) => { setEventos(eventos.filter((e) => e.id !== id)); setConfirmarId(null); };
 
@@ -142,9 +146,9 @@ export function CalendarioModule({ eventos, setEventos, diaInicial, accionInicia
             Mostrar también los anteriores
           </label>
           {grupos.length === 0 ? (
-            <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm py-4 text-center">
+            <EstadoVacio ilustracion={eventos.length === 0 ? "calendario" : "descanso"} titulo={eventos.length === 0 ? "Tu agenda está libre" : "Nada por delante"}>
               {eventos.length === 0 ? "Todavía no tienes eventos programados." : "No tienes actividades próximas."}
-            </p>
+            </EstadoVacio>
           ) : (
             grupos.map(([fecha, lista]) => (
               <section key={fecha} aria-label={etiquetaDia(fecha, hoy)}>

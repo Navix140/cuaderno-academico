@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { uid } from "../../lib/datos.js";
 import { C, SUPERFICIE } from "../../tema.js";
 import { BotonPrimario, BotonSecundario, Fab, inputStyle } from "../ui.jsx";
+import { EstadoVacio } from "../Ilustracion.jsx";
 import { MateriaCard } from "./MateriaCard.jsx";
 import { MateriaDetalle } from "./MateriaDetalle.jsx";
 
@@ -56,8 +57,14 @@ export function NotasModule({ materias, setMaterias, focoInicial, accionInicial 
       )}
 
       {materias.length === 0 ? (
-        <div style={{ border: `1px dashed ${C.rule}`, color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="rounded-control p-10 text-center text-sm">
-          Todavía no tienes materias. Crea la primera para empezar a calcular tus notas.
+        <div style={SUPERFICIE} className="rounded-card">
+          <EstadoVacio
+            ilustracion="cuaderno"
+            titulo="Tu cuaderno está listo"
+            accion={<BotonPrimario onClick={() => setCreando(true)}><Plus size={16} /> Crear mi primera materia</BotonPrimario>}
+          >
+            Todavía no tienes materias. Crea la primera para empezar a calcular tus notas.
+          </EstadoVacio>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

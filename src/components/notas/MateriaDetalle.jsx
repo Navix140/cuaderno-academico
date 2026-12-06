@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, ArrowLeft } from "lucide-react";
 import { uid } from "../../lib/datos.js";
 import { calcularMateria } from "../../lib/calculos.js";
+import { llevarACampo } from "../../lib/enfoque.js";
 import { notaInicialSimulador } from "../../lib/materiaVista.js";
 import { C, SUPERFICIE } from "../../tema.js";
 import { BotonSecundario, Campo, EstadoPill, Fab } from "../ui.jsx";
@@ -19,9 +20,18 @@ export function MateriaDetalle({ materia, onUpdate, onBack }) {
 
   const setEvaluaciones = (nuevas) => onUpdate({ ...materia, evaluaciones: nuevas });
 
+  // La evaluación recién agregada: al aparecer, la vista se lleva a su fila (y en PC se enfoca su nombre).
+  const [nuevaId, setNuevaId] = useState(null);
   const agregarEvaluacion = () => {
-    setEvaluaciones([...materia.evaluaciones, { id: uid(), nombre: "Nueva evaluación", porcentaje: 0, nota: "" }]);
+    const id = uid();
+    setNuevaId(id);
+    setEvaluaciones([...materia.evaluaciones, { id, nombre: "Nueva evaluación", porcentaje: 0, nota: "" }]);
   };
+  useEffect(() => {
+    if (!nuevaId) return;
+    llevarACampo(document.getElementById(`eval-${nuevaId}-nombre`));
+    setNuevaId(null);
+  }, [nuevaId, materia.evaluaciones]);
   const cambiarEvaluacion = (id, ev) => setEvaluaciones(materia.evaluaciones.map((e) => (e.id === id ? ev : e)));
   const eliminarEvaluacion = (id) => setEvaluaciones(materia.evaluaciones.filter((e) => e.id !== id));
 

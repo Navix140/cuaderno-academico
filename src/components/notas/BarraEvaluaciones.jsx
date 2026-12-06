@@ -1,5 +1,6 @@
 import { C, SUPERFICIE } from "../../tema.js";
 import { NOTA_MAX } from "../../lib/datos.js";
+import { llevarACampo } from "../../lib/enfoque.js";
 import { segmentosEvaluaciones } from "../../lib/materiaVista.js";
 
 /* ============================================================
@@ -12,17 +13,7 @@ const ALTO = 76;
 const ANCHO_MIN = 48;
 
 export function irAEvaluacion(id) {
-  const campo = document.getElementById(`eval-${id}-nota`);
-  if (!campo) return;
-  const sinMovimiento = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-  campo.scrollIntoView?.({ block: "center", behavior: sinMovimiento ? "auto" : "smooth" });
-  campo.focus({ preventScroll: true });
-  const fila = campo.closest("[data-fila]");
-  if (fila) { // reinicia el destello aunque se toque varias veces seguidas
-    fila.classList.remove("destacada");
-    void fila.offsetWidth;
-    fila.classList.add("destacada");
-  }
+  llevarACampo(document.getElementById(`eval-${id}-nota`));
 }
 
 export function BarraEvaluaciones({ materia }) {

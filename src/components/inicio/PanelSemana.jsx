@@ -2,6 +2,7 @@ import { CalendarDays, ChevronRight, Plus } from "lucide-react";
 import { diasEntre, etiquetaDia } from "../../lib/fechas.js";
 import { agruparPorDia, cuandoRelativo } from "../../lib/inicioVista.js";
 import { C, ESTADOS, PRIORIDAD_COLOR, SUPERFICIE } from "../../tema.js";
+import { EstadoVacio } from "../Ilustracion.jsx";
 import { BotonPrimario } from "../ui.jsx";
 
 /* ============================================================
@@ -34,20 +35,20 @@ export function PanelSemana({ hoy, res, irAFecha, onNuevoEvento, onVerCalendario
       </div>
 
       {!res.hayEventos ? (
-        <div className="p-5 flex flex-col gap-3 items-start">
-          <p style={{ color: C.inkSoft, ...fuente }} className="text-sm">Todavía no tienes eventos programados.</p>
-          <BotonPrimario onClick={onNuevoEvento}><Plus size={15} /> Agregar mi primer evento</BotonPrimario>
-        </div>
+        <EstadoVacio compacto ilustracion="calendario" accion={<BotonPrimario onClick={onNuevoEvento}><Plus size={15} /> Agregar mi primer evento</BotonPrimario>}>
+          Todavía no tienes eventos programados.
+        </EstadoVacio>
       ) : res.semana.length === 0 ? (
-        <div className="p-5 flex flex-col gap-3 items-start">
-          <p style={{ color: C.ink, fontFamily: "'Source Serif 4', serif" }} className="text-base">Semana tranquila</p>
-          <p style={{ color: C.inkSoft, ...fuente }} className="text-sm">
+        <div>
+          <EstadoVacio compacto ilustracion="descanso" titulo="Semana tranquila">
             {res.siguiente ? "No tienes nada en los próximos 7 días. Lo siguiente en tu calendario:" : "No tienes actividades por delante. Todo lo que registraste ya pasó."}
-          </p>
-          {res.siguiente && <div className="w-full rounded-control overflow-hidden" style={{ border: `1px solid ${C.ruleSoft}` }}>
-            <Fila e={res.siguiente} onClick={() => irAFecha(res.siguiente.fecha)} />
-            <p style={{ color: C.inkSoft, borderTop: `1px solid ${C.ruleSoft}`, ...fuente }} className="text-xs px-4 py-2">{cuandoRelativo(res.siguiente.fecha, hoy)} · {etiquetaDia(res.siguiente.fecha, hoy)}</p>
-          </div>}
+          </EstadoVacio>
+          {res.siguiente && (
+            <div className="mx-4 mb-4 rounded-control overflow-hidden" style={{ border: `1px solid ${C.ruleSoft}` }}>
+              <Fila e={res.siguiente} onClick={() => irAFecha(res.siguiente.fecha)} />
+              <p style={{ color: C.inkSoft, borderTop: `1px solid ${C.ruleSoft}`, ...fuente }} className="text-xs px-4 py-2">{cuandoRelativo(res.siguiente.fecha, hoy)} · {etiquetaDia(res.siguiente.fecha, hoy)}</p>
+            </div>
+          )}
         </div>
       ) : (
         <div className="flex flex-col">
