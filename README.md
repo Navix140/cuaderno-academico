@@ -10,37 +10,51 @@ Que cada estudiante pueda adaptar la aplicación a la forma en que le califican 
 
 ## Funcionalidades
 
+### Inicio
+
+- Saludo según la hora y una frase que resume el día («Hoy tienes 1 actividad y 4 más en los próximos días»).
+- **Hoy y esta semana:** los eventos de los próximos 7 días, agrupados por día; tocar uno abre el calendario en esa fecha.
+- **Mis materias:** barra de progreso y dato clave de cada una («Necesitas 2.79», «Máximo 2.75»…); las que más atención necesitan van primero.
+- Acciones rápidas «Nueva materia» y «Nuevo evento» que abren directamente el formulario.
+- **Respaldo de tus datos** (ver más abajo) y guía de uso (abierta solo la primera vez).
+
 ### Notas
 
 - Crear materias, cada una con su propia estructura de evaluaciones (por ejemplo, tres cortes del 30 %, 30 % y 40 %, o parcial, talleres, proyecto y examen final).
 - Agregar, renombrar, modificar y eliminar evaluaciones sin límite fijo; cada una tiene nombre, porcentaje y una nota (o queda pendiente).
 - Validación de porcentajes en tiempo real: avisa cuando la distribución está completa, cuando falta distribuir una parte o cuando supera el 100 %.
-- Cálculo automático de la nota acumulada, el porcentaje evaluado, el porcentaje pendiente y la nota necesaria para aprobar.
 - Nota mínima de aprobación configurable por materia (3.0 por defecto, en escala de 0.0 a 5.0).
-- Estado visual de cada materia (ver la tabla más abajo).
-- Simulador: permite probar «¿qué pasa si saco X?» en el porcentaje pendiente sin modificar las notas reales.
+- **Panel de estado** con un mensaje según la situación y la nota necesaria en grande.
+- **Medidor 0–5 que también es el simulador:** zonas de dificultad, marca de lo que necesitas y «Nota proyectada» en vivo; es solo un ensayo y no modifica las notas reales.
+- **Barra de evaluaciones:** una columna por evaluación (ancho = su porcentaje, altura = su nota) con la línea de la nota mínima; al tocarla se salta a su campo.
 - Las notas se limitan al rango 0–5 y los porcentajes al rango 0–100 mientras se escriben.
 
 ### Calendario
 
-- Vista mensual con navegación entre meses.
+- Vista mensual con navegación entre meses y vista **Agenda** (lista cronológica agrupada por día).
+- En escritorio, cada día muestra etiquetas de color por prioridad con el título del evento (la hora en el tooltip) y un «+» al pasar el cursor para crear un evento justo en ese día. En el celular se muestran puntos de color.
 - Crear, ver, editar y eliminar eventos con título, fecha, hora opcional, tipo, prioridad y descripción opcional.
 - Tipos de evento: Examen, Parcial, Quiz, Taller, Trabajo, Proyecto, Entrega, Presentación, Tarea y Otro.
-- Panel del día seleccionado con todos sus eventos («Hoy», «Mañana» o el día de la semana); si no hay ninguno, lo indica.
-- Vista **Agenda**: lista cronológica de lo próximo, agrupada por día, con opción de incluir los eventos anteriores.
-- El «hoy» se actualiza solo al pasar la medianoche o al volver a la pestaña.
+- Al guardar un evento, el calendario se mueve a su fecha. El «hoy» se actualiza solo al pasar la medianoche.
+
+### Respaldo de tus datos
+
+- **Descargar respaldo:** genera un archivo `cuaderno-respaldo-AAAA-MM-DD.json` con todas tus materias y eventos, y recuerda cuándo lo hiciste.
+- **Importar desde archivo:** valida el archivo con las mismas reglas que protegen los datos guardados, muestra una vista previa (cuántas materias y eventos contiene) y **pide confirmación antes de reemplazar** tus datos actuales.
+- Antes de reemplazar se guarda una copia de lo que tenías, y puedes volver a esos datos (con doble clic) desde la misma tarjeta.
+- Sirve para no perder tus datos y para llevarlos a otro dispositivo.
 
 ### Uso en celular
 
 - Barra de navegación inferior y botón flotante «+» para la acción principal de cada sección (en escritorio se mantiene la navegación superior).
 - Zonas táctiles de al menos 44 px y campos de 16 px para evitar el zoom automático de Safari en iPhone.
 - La tabla de evaluaciones se convierte en tarjetas con etiquetas visibles.
-- Colores de texto ajustados para un contraste mínimo de 4.5:1 y foco visible con teclado.
 
-### Inicio
+### Diseño y accesibilidad
 
-- Resumen de las materias que más atención necesitan y de las próximas actividades, con acceso directo a cada una.
-- Guía de uso desplegable (se abre sola la primera vez).
+- Identidad en verde pino sobre papel crema, tarjetas suaves, ilustraciones simples en los estados vacíos y animaciones cortas (se desactivan con «reducir movimiento»).
+- Eliminar materias y evaluaciones se confirma con doble clic (el primer toque «arma» el botón y se desarma solo a los pocos segundos); los eventos piden una confirmación «Sí / No».
+- Todo el texto cumple un contraste mínimo de 4.5:1 (verificado por pruebas automáticas), con foco visible y ventanas emergentes accesibles (se cierran con Escape).
 
 ## Cómo se calculan las notas
 
@@ -105,7 +119,7 @@ cuaderno-academico/
 ├── index.html               # Página de entrada y carga de tipografías
 ├── package.json             # Dependencias y comandos
 ├── vite.config.js           # Configuración de Vite y de las pruebas
-├── tailwind.config.js       # Configuración de Tailwind
+├── tailwind.config.js       # Configuración de Tailwind (radios con nombre)
 ├── postcss.config.js        # Configuración de PostCSS
 ├── LICENSE                  # Licencia MIT
 ├── README.md
@@ -113,28 +127,37 @@ cuaderno-academico/
 │   └── favicon.svg          # Ícono de la pestaña
 └── src/
     ├── main.jsx                 # Punto de entrada de React
-    ├── index.css                # Activa Tailwind
-    ├── cuaderno_academico.jsx   # Interfaz (Inicio, Notas y Calendario)
+    ├── index.css                # Tailwind, animaciones y estilo del medidor
+    ├── tema.js                  # Colores, estados y sombras (la paleta verde)
+    ├── cuaderno_academico.jsx   # App: navegación, estado y guardado
     ├── cuaderno_academico.test.jsx  # Pruebas de interfaz
-    └── lib/
-        ├── calculos.js          # Cálculo de notas y estados (puro)
+    ├── tema.test.js             # Pruebas de contraste de la paleta
+    ├── components/
+    │   ├── ui.jsx, Dialogo.jsx, Ilustracion.jsx, ErrorBoundary.jsx
+    │   ├── inicio/              # Saludo, hoy y esta semana, materias, respaldo, guía
+    │   ├── notas/               # Materias, panel de estado, medidor, barra, evaluaciones
+    │   └── calendario/          # Cuadrícula del mes, eventos y formulario
+    └── lib/                     # Lógica pura, sin React, con sus pruebas (*.test.js)
+        ├── calculos.js          # Cálculo de notas y estados
         ├── datos.js             # Modelo de datos y validación de lo guardado
-        ├── fechas.js            # Utilidades de fechas
-        ├── useHoy.js            # «Hoy» que se actualiza a medianoche
-        └── *.test.js            # Pruebas de lógica
+        ├── respaldo.js          # Crear, leer y validar respaldos
+        ├── materiaVista.js, inicioVista.js, calendarioVista.js   # Textos y datos de cada pantalla
+        ├── fechas.js, useHoy.js, useConfirmar.js, enfoque.js, descarga.js
+        └── ...
 ```
 
 ## Datos y configuración
 
 - La aplicación **no usa backend, cuentas de usuario, variables de entorno ni claves**: no hay secretos que configurar.
 - Los datos se guardan únicamente en el `localStorage` de tu navegador, bajo la clave `cuaderno-academico`. No se envían a ningún servidor.
-- Por eso los datos pertenecen a cada navegador y dispositivo: no se sincronizan, y se pierden si borras los datos del sitio.
-- Al cargar, los datos guardados se validan y se corrigen si vienen dañados. Si el navegador no permite guardar, la aplicación sigue funcionando pero no conserva los cambios.
+- Por eso los datos pertenecen a cada navegador y dispositivo: no se sincronizan y se pierden si borras los datos del sitio. **Usa «Descargar respaldo»** para conservarlos y llevarlos a otro dispositivo.
+- Además de los datos, el navegador guarda la fecha del último respaldo (`cuaderno-academico-respaldo`) y, tras una importación, una copia de lo anterior (`cuaderno-academico-anterior`).
+- Al cargar o importar, los datos se validan y se corrigen si vienen dañados. Si el navegador no permite guardar, la aplicación sigue funcionando pero no conserva los cambios.
 - Para empezar de cero, borra los datos del sitio desde la configuración del navegador.
 
 ## Estado del proyecto
 
-Prototipo funcional (versión 0.1.0). El código está organizado para poder agregar persistencia o un backend más adelante.
+Prototipo funcional (versión 0.1.0). La lógica está separada de la interfaz y cubierta por pruebas automáticas, lo que permite agregar más adelante sincronización o un backend sin reescribir los cálculos.
 
 ## Autor
 

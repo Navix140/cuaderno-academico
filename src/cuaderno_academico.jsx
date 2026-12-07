@@ -20,6 +20,11 @@ export default function App() {
   const irAMateria = (id) => { setAccion(null); setFocoMateriaId(id); setTab("notas"); };
   const irAFecha = (iso) => { setAccion(null); setFocoFecha(iso); setTab("calendario"); };
   const irATab = (id) => { setAccion(null); setFocoMateriaId(null); setFocoFecha(null); setTab(id); };
+  // Importar o restaurar un respaldo: reemplaza todo de una vez (el guardado automático lo persiste).
+  const reemplazarDatos = ({ materias: nuevasMaterias, eventos: nuevosEventos }) => {
+    setMaterias(nuevasMaterias);
+    setEventos(nuevosEventos);
+  };
   const irAAccion = (id, a) => { setFocoMateriaId(null); setFocoFecha(null); setAccion(a); setTab(id); };
 
   // Al cambiar de sección empezamos arriba (en móvil se conservaba el scroll anterior).
@@ -109,7 +114,7 @@ export default function App() {
           {!loaded ? (
             <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm">Cargando…</p>
           ) : tab === "inicio" ? (
-            <Dashboard materias={materias} eventos={eventos} irATab={irATab} irAMateria={irAMateria} irAFecha={irAFecha} irAAccion={irAAccion} />
+            <Dashboard materias={materias} eventos={eventos} irATab={irATab} irAMateria={irAMateria} irAFecha={irAFecha} irAAccion={irAAccion} onReemplazar={reemplazarDatos} />
           ) : tab === "notas" ? (
             <NotasModule materias={materias} setMaterias={setMaterias} focoInicial={focoMateriaId} accionInicial={accion} />
           ) : (

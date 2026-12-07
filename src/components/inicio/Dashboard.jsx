@@ -3,6 +3,7 @@ import { useHoy } from "../../lib/useHoy.js";
 import { fraseResumen, resumenAgenda } from "../../lib/inicioVista.js";
 import { GuiaUso } from "./GuiaUso.jsx";
 import { PanelMaterias } from "./PanelMaterias.jsx";
+import { PanelRespaldo } from "./PanelRespaldo.jsx";
 import { PanelSemana } from "./PanelSemana.jsx";
 import { Saludo } from "./Saludo.jsx";
 
@@ -11,7 +12,7 @@ import { Saludo } from "./Saludo.jsx";
    ============================================================ */
 const retraso = (ms) => ({ "--retraso": `${ms}ms` });
 
-export function Dashboard({ materias, eventos, irATab, irAMateria, irAFecha, irAAccion }) {
+export function Dashboard({ materias, eventos, irATab, irAMateria, irAFecha, irAAccion, onReemplazar }) {
   const hoy = useHoy();
   const res = useMemo(() => resumenAgenda(eventos, hoy), [eventos, hoy]);
   const primeraVez = materias.length === 0 && eventos.length === 0;
@@ -36,7 +37,11 @@ export function Dashboard({ materias, eventos, irATab, irAMateria, irAFecha, irA
         </div>
       </div>
 
-      {!primeraVez && <div className="escalonada" style={retraso(180)}>{guia}</div>}
+      <div className="escalonada" style={retraso(180)}>
+        <PanelRespaldo materias={materias} eventos={eventos} onReemplazar={onReemplazar} />
+      </div>
+
+      {!primeraVez && <div className="escalonada" style={retraso(240)}>{guia}</div>}
     </div>
   );
 }

@@ -1,8 +1,10 @@
 import React from "react";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import App from "./cuaderno_academico.jsx";
 import { MESES, fmtFechaLarga } from "./lib/fechas.js";
+import { leerArchivoTexto } from "./lib/descarga.js";
+import { LIMITE_BYTES } from "./lib/respaldo.js";
 
 const CLAVE = "cuaderno-academico";
 const guardado = () => JSON.parse(localStorage.getItem(CLAVE));
@@ -647,5 +649,148 @@ describe("estados vacíos, eliminar con doble clic y detalles", () => {
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(await screen.findByRole("heading", { level: 3, name: `${MESES[lejos.getMonth()]} ${lejos.getFullYear()}` })).toBeTruthy();
     expect(screen.getAllByText("Evento lejano").length).toBeGreaterThan(0);
+  });
+});
+
+describe("respaldo: descargar e importar", () => {
+  let descargas;
+  beforeEach(() => {
+    descargas = [];
+    window.URL.createObjectURL = (blob) => { descargas.push({ blob }); return "blob:prueba"; };
+    window.URL.revokeObjectURL = () => {};
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function () { descargas[descargas.length - 1].nombre = this.download; });
+  });
+  afterEach(() => { vi.restoreAllMocks(); delete window.URL.createObjectURL; delete window.URL.revokeObjectURL; });
+
+  const panel = () => within(screen.getByRole("region", { name: "Respaldo de tus datos" }));
+  const materia = (id, nombre) => ({ id, nombre, notaMinima: 3, evaluaciones: [{ id: `${id}-e`, nombre: "Parcial", porcentaje: 100, nota: 4 }] });
+  const evento = (id, titulo) => ({ id, titulo, fecha: "2026-12-20", hora: "", tipo: "Examen", prioridad: "Alta", descripcion: "" });
+  const archivo = (contenido, nombre = "respaldo.json") => new File([typeof contenido === "string" ? contenido : JSON.stringify(contenido)], nombre, { type: "application/json" });
+  const elegir = (f) => fireEvent.change(screen.getByLabelText("Archivo de respaldo"), { target: { files: [f] } });
+  const guardarTodo = (materias, eventos) => localStorage.setItem(CLAVE, JSON.stringify({ materias, eventos }));
+
+  it("muestra la tarjeta con el estado «aún no has hecho un respaldo» cuando hay datos", async () => {
+    await abrirApp();
+    expect(panel().getByText("Aún no has hecho un respaldo.")).toBeTruthy();
+    expect(panel().getByRole("button", { name: /Descargar respaldo/ }).disabled).toBe(false);
+  });
+
+  it("sin datos no se puede descargar, y recuerda que se puede importar", async () => {
+    guardarTodo([], []);
+    await abrirApp();
+    expect(panel().getByRole("button", { name: /Descargar respaldo/ }).disabled).toBe(true);
+    expect(panel().getByText(/¿Ya tienes un respaldo\? Impórtalo aquí\./)).toBeTruthy();
+  });
+
+  it("descargar genera un archivo con nombre fechado y todos los datos, y lo recuerda", async () => {
+    guardarTodo([materia("m1", "Física"), materia("m2", "Química")], [evento("e1", "Parcial")]);
+    await abrirApp();
+    fireEvent.click(panel().getByRole("button", { name: /Descargar respaldo/ }));
+    expect(descargas).toHaveLength(1);
+    expect(descargas[0].nombre).toMatch(/^cuaderno-respaldo-\d{4}-\d{2}-\d{2}\.json$/);
+    const contenido = JSON.parse(await leerArchivoTexto(descargas[0].blob));
+    expect(contenido).toMatchObject({ aplicacion: "cuaderno-academico", version: 1 });
+    expect(contenido.materias.map((m) => m.nombre)).toEqual(["Física", "Química"]);
+    expect(contenido.eventos).toHaveLength(1);
+    expect(panel().getByText("Último respaldo: hoy.")).toBeTruthy();
+    expect(panel().getByText(/Respaldo descargado con 2 materias y 1 evento/)).toBeTruthy();
+    expect(localStorage.getItem("cuaderno-academico-respaldo")).toContain("fecha");
+  });
+
+  it("importar muestra una vista previa y solo reemplaza al confirmar", async () => {
+    guardarTodo([materia("v", "Materia vieja")], []);
+    await abrirApp();
+    elegir(archivo({ aplicacion: "cuaderno-academico", version: 1, exportadoEn: "2026-12-01T10:00:00Z", materias: [materia("a", "Nueva A"), materia("b", "Nueva B")], eventos: [evento("e", "Examen final"), evento("f", "Entrega")] }, "mi-copia.json"));
+    const dialogo = await screen.findByRole("dialog", { name: "Importar respaldo" });
+    expect(within(dialogo).getByText("mi-copia.json")).toBeTruthy();
+    expect(within(dialogo).getByText("2 materias y 2 eventos")).toBeTruthy();
+    expect(within(dialogo).getByText(/Exportado el 1 de diciembre de 2026/)).toBeTruthy();
+    expect(within(dialogo).getByText(/reemplazará/)).toBeTruthy();
+    expect(guardado().materias[0].nombre).toBe("Materia vieja"); // todavía no cambia nada
+
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Reemplazar mis datos" }));
+    expect(await panel().findByText("Listo: se importaron 2 materias y 2 eventos.")).toBeTruthy();
+    await waitFor(() => expect(guardado().materias.map((m) => m.nombre)).toEqual(["Nueva A", "Nueva B"]));
+    expect(guardado().eventos).toHaveLength(2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("region", { name: "Mis materias" }).textContent).toContain("Nueva A");
+  });
+
+  it("cancelar o Escape no cambian nada", async () => {
+    guardarTodo([materia("v", "Materia vieja")], []);
+    await abrirApp();
+    elegir(archivo({ materias: [materia("a", "Otra")], eventos: [] }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    elegir(archivo({ materias: [materia("a", "Otra")], eventos: [] }));
+    await screen.findByRole("dialog");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(guardado().materias.map((m) => m.nombre)).toEqual(["Materia vieja"]);
+  });
+
+  it("un archivo que no sirve muestra el motivo y no toca los datos", async () => {
+    guardarTodo([materia("v", "Materia vieja")], []);
+    await abrirApp();
+    for (const [contenido, motivo] of [
+      ["esto no es json {", /no se pudo leer como JSON/],
+      [{ aplicacion: "otra-app", materias: [] }, /no es un respaldo de este cuaderno/],
+      [{ version: 7, materias: [] }, /versión más nueva/],
+      [{ materias: [null, 1], eventos: [{}] }, /no contiene materias ni eventos válidos/],
+    ]) {
+      elegir(archivo(contenido));
+      expect((await screen.findByRole("alert")).textContent).toMatch(motivo);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    }
+    expect(guardado().materias.map((m) => m.nombre)).toEqual(["Materia vieja"]);
+  });
+
+  it("rechaza archivos demasiado grandes sin leerlos", async () => {
+    await abrirApp();
+    const grande = archivo("{}");
+    Object.defineProperty(grande, "size", { value: LIMITE_BYTES + 1 });
+    elegir(grande);
+    expect((await screen.findByRole("alert")).textContent).toContain("demasiado grande");
+  });
+
+  it("avisa cuántos elementos inválidos se omitieron", async () => {
+    guardarTodo([], []);
+    await abrirApp();
+    elegir(archivo({ materias: [materia("a", "Buena"), null, { x: 1 }], eventos: [evento("e", "Bueno"), { titulo: "sin fecha" }] }));
+    const dialogo = await screen.findByRole("dialog");
+    expect(within(dialogo).getByText(/Se omitieron 3 elementos que no eran válidos/)).toBeTruthy();
+    expect(within(dialogo).getByText(/todavía está vacío/)).toBeTruthy();
+    expect(within(dialogo).getByRole("button", { name: "Importar" })).toBeTruthy();
+  });
+
+  it("ida y vuelta: lo descargado se puede importar tal cual en un cuaderno vacío", async () => {
+    guardarTodo([materia("m1", "Física")], [evento("e1", "Parcial")]);
+    await abrirApp();
+    fireEvent.click(panel().getByRole("button", { name: /Descargar respaldo/ }));
+    const texto = await leerArchivoTexto(descargas[0].blob);
+    cleanup();
+    localStorage.clear();
+    guardarTodo([], []);
+    await abrirApp();
+    elegir(archivo(texto, descargas[0].nombre));
+    fireEvent.click(await screen.findByRole("button", { name: "Importar" }));
+    await waitFor(() => expect(guardado().materias.map((m) => m.nombre)).toEqual(["Física"]));
+    expect(guardado().eventos.map((e) => e.titulo)).toEqual(["Parcial"]);
+  });
+
+  it("después de importar se puede volver a los datos anteriores (con doble clic)", async () => {
+    guardarTodo([materia("v", "Materia vieja")], [evento("ev", "Evento viejo")]);
+    await abrirApp();
+    elegir(archivo({ materias: [materia("a", "Importada")], eventos: [] }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reemplazar mis datos" }));
+    await waitFor(() => expect(guardado().materias[0].nombre).toBe("Importada"));
+    expect(panel().getByText(/Antes de importar tenías 1 materia y 1 evento/)).toBeTruthy();
+
+    fireEvent.click(panel().getByRole("button", { name: /Volver a esos datos/ }));
+    expect(guardado().materias[0].nombre).toBe("Importada"); // el primer toque solo arma el botón
+    fireEvent.click(panel().getByRole("button", { name: /Toca de nuevo para restaurar/ }));
+    await waitFor(() => expect(guardado().materias[0].nombre).toBe("Materia vieja"));
+    expect(guardado().eventos[0].titulo).toBe("Evento viejo");
+    expect(panel().queryByRole("button", { name: /Volver a esos datos/ })).toBeNull();
   });
 });
