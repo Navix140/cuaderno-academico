@@ -20,6 +20,8 @@ export default function App() {
   const irAMateria = (id) => { setAccion(null); setFocoMateriaId(id); setTab("notas"); };
   const irAFecha = (iso) => { setAccion(null); setFocoFecha(iso); setTab("calendario"); };
   const irATab = (id) => { setAccion(null); setFocoMateriaId(null); setFocoFecha(null); setTab(id); };
+  const alternarEvento = (id) => setEventos((lista) => lista.map((e) => (e.id === id ? { ...e, completado: !e.completado } : e)));
+
   // Importar o restaurar un respaldo: reemplaza todo de una vez (el guardado automático lo persiste).
   const reemplazarDatos = ({ materias: nuevasMaterias, eventos: nuevosEventos }) => {
     setMaterias(nuevasMaterias);
@@ -74,7 +76,9 @@ export default function App() {
         :focus-visible { outline: 2px solid ${C.pine}; outline-offset: 2px; }
         @media (max-width: 639px) {
           .app-header-inner, .app-main { width: min(100% - 1.5rem, 1152px); }
-          /* 16 px evita el zoom automático de Safari en iPhone al enfocar un campo */
+        }
+        /* 16 px evita el zoom automático de Safari al enfocar un campo (iPhone y iPad) */
+        @media (max-width: 639px), (pointer: coarse) {
           input:not([type="range"]):not([type="checkbox"]), select, textarea { font-size: 16px !important; }
         }
         @media (prefers-reduced-motion: reduce) {
@@ -99,7 +103,7 @@ export default function App() {
                   background: tab === id ? C.pine : "transparent",
                   fontFamily: "Inter, sans-serif",
                 }}
-                className="inline-flex items-center gap-1.5 rounded-control px-3 py-1.5 text-sm font-medium transition-colors hover:opacity-90"
+                className="inline-flex items-center gap-1.5 rounded-control px-3 py-1.5 tactil:min-h-[44px] text-sm font-medium transition-colors hover:opacity-90"
               >
                 <Icon size={15} /> {label}
               </button>
@@ -114,7 +118,7 @@ export default function App() {
           {!loaded ? (
             <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm">Cargando…</p>
           ) : tab === "inicio" ? (
-            <Dashboard materias={materias} eventos={eventos} irATab={irATab} irAMateria={irAMateria} irAFecha={irAFecha} irAAccion={irAAccion} onReemplazar={reemplazarDatos} />
+            <Dashboard materias={materias} eventos={eventos} irATab={irATab} irAMateria={irAMateria} irAFecha={irAFecha} irAAccion={irAAccion} onReemplazar={reemplazarDatos} onAlternarEvento={alternarEvento} />
           ) : tab === "notas" ? (
             <NotasModule materias={materias} setMaterias={setMaterias} focoInicial={focoMateriaId} accionInicial={accion} />
           ) : (

@@ -29,7 +29,7 @@ export function Dialogo({ titulo, onClose, children, ancho = "max-w-md" }) {
       >
         <div className="flex items-center justify-between">
           <h3 id={idTitulo} style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-lg">{titulo}</h3>
-          <button onClick={onClose} aria-label="Cerrar" style={{ color: C.slate }} className="inline-flex items-center justify-center max-sm:w-11 max-sm:h-11 max-sm:-mr-2"><X size={18} /></button>
+          <button onClick={onClose} aria-label="Cerrar" style={{ color: C.slate }} className="inline-flex items-center justify-center tactil:w-11 tactil:h-11 tactil:-mr-2"><X size={18} /></button>
         </div>
         {children}
       </div>

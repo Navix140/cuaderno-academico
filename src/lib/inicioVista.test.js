@@ -64,6 +64,31 @@ describe("fraseResumen", () => {
   });
 });
 
+describe("eventos completados en el resumen", () => {
+  const hecho = (id, fecha, hora = "") => ({ ...ev(id, fecha, hora), completado: true });
+  it("siguen en la lista pero atenuados al final de su día, y no cuentan como pendientes", () => {
+    const r = resumenAgenda([hecho("h1", HOY, "07:00"), ev("p1", HOY, "15:00"), ev("p2", "2026-12-06")], HOY);
+    expect(r.hoy.map((x) => x.id)).toEqual(["p1", "h1"]); // pendiente primero aunque sea más tarde
+    expect(r.pendientesHoy).toBe(1);
+    expect(r.completadasHoy).toBe(1);
+    expect(r.pendientesSemana).toBe(2);
+    expect(r.semana).toHaveLength(3);
+  });
+  it("«siguiente» ignora lo ya completado", () => {
+    const r = resumenAgenda([hecho("a", "2026-12-20"), ev("b", "2026-12-25")], HOY);
+    expect(r.siguiente.id).toBe("b");
+  });
+  it("frases: hoy cumplido, semana al día y mezcla", () => {
+    expect(fraseResumen(resumenAgenda([hecho("a", HOY)], HOY))).toBe("¡Hoy ya cumpliste todo!");
+    expect(fraseResumen(resumenAgenda([hecho("a", HOY), ev("b", "2026-12-07")], HOY))).toBe("¡Hoy ya cumpliste todo! Más adelante tienes 1 actividad esta semana.");
+    expect(fraseResumen(resumenAgenda([hecho("a", "2026-12-06"), hecho("b", "2026-12-07")], HOY))).toBe("¡Estás al día! Completaste todo lo de esta semana.");
+    expect(fraseResumen(resumenAgenda([hecho("a", HOY), ev("b", HOY, "20:00")], HOY))).toBe("Hoy tienes 1 actividad.");
+  });
+  it("un evento completado de hace tiempo no cambia nada", () => {
+    expect(fraseResumen(resumenAgenda([hecho("a", "2026-12-01")], HOY))).toContain("adelantarte");
+  });
+});
+
 describe("cuandoRelativo y fechas", () => {
   it("Hoy / Mañana / En N días", () => {
     expect(cuandoRelativo(HOY, HOY)).toBe("Hoy");

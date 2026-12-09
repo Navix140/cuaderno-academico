@@ -14,7 +14,7 @@ export function EvaluacionRow({ ev, onChange, onDelete }) {
     <div data-fila id={`eval-${ev.id}`} style={{ borderBottom: `1px solid ${C.ruleSoft}` }} className="grid grid-cols-12 gap-x-2 gap-y-2 py-3 items-end sm:items-center">
       <input
         style={inputStyle}
-        className="col-span-12 sm:col-span-5 rounded-control px-2 py-1.5 text-sm max-sm:min-h-[44px]"
+        className="col-span-12 sm:col-span-5 rounded-control px-2 py-1.5 text-sm tactil:min-h-[44px]"
         id={`eval-${ev.id}-nombre`}
         aria-label="Nombre de la evaluación"
         value={ev.nombre}
@@ -27,7 +27,7 @@ export function EvaluacionRow({ ev, onChange, onDelete }) {
           <input
             style={inputStyle}
             type="number" min={0} max={100} step={1}
-            className="w-full rounded-control px-2 py-1.5 text-sm tabular-nums max-sm:min-h-[44px]"
+            className="w-full rounded-control px-2 py-1.5 text-sm tabular-nums tactil:min-h-[44px]"
             aria-label="Porcentaje de la evaluación"
             value={ev.porcentaje}
             onChange={(e) => onChange({ ...ev, porcentaje: e.target.value === "" ? 0 : limitar(Number(e.target.value), 0, 100) })}
@@ -40,7 +40,7 @@ export function EvaluacionRow({ ev, onChange, onDelete }) {
         <input
           style={inputStyle}
           type="number" min={0} max={5} step={0.1}
-          className="w-full rounded-control px-2 py-1.5 text-sm tabular-nums max-sm:min-h-[44px]"
+          className="w-full rounded-control px-2 py-1.5 text-sm tabular-nums tactil:min-h-[44px]"
           id={`eval-${ev.id}-nota`}
           aria-label="Nota de la evaluación"
           value={ev.nota}
@@ -53,7 +53,7 @@ export function EvaluacionRow({ ev, onChange, onDelete }) {
         aria-label={armado ? "Toca de nuevo para eliminar la evaluación" : "Eliminar evaluación"}
         title={armado ? "Toca de nuevo para eliminar" : "Eliminar evaluación"}
         style={{ color: armado ? C.red : C.slate, background: armado ? C.redBg : "transparent" }}
-        className="col-span-2 sm:col-span-1 justify-self-end inline-flex items-center justify-center rounded-control p-1 hover:opacity-70 transition-colors max-sm:w-11 max-sm:h-11"
+        className="col-span-2 sm:col-span-1 justify-self-end inline-flex items-center justify-center rounded-control p-1 hover:opacity-70 transition-colors tactil:w-11 tactil:h-11"
       >
         <Trash2 size={16} />
       </button>

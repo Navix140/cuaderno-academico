@@ -52,7 +52,13 @@ export function CuadriculaMes({ year, month, celdas, eventosPorDia, diaSeleccion
                 {/* móvil y tablet angosta: puntos */}
                 <div className="flex flex-wrap gap-0.5 mt-1 md:hidden">
                   {evs.slice(0, 3).map((e) => (
-                    <span key={e.id} style={{ background: seleccionado ? C.white : PRIORIDAD_COLOR[e.prioridad] }} className="w-1.5 h-1.5 rounded-full" />
+                    <span
+                      key={e.id}
+                      style={e.completado
+                        ? { background: "transparent", boxShadow: `inset 0 0 0 1.5px ${seleccionado ? C.white : PRIORIDAD_COLOR[e.prioridad]}` }
+                        : { background: seleccionado ? C.white : PRIORIDAD_COLOR[e.prioridad] }}
+                      className="w-1.5 h-1.5 rounded-full"
+                    />
                   ))}
                   {evs.length > 3 && <span style={{ color: seleccionado ? C.white : C.inkSoft, ...fuente }} className="text-[10px]">+{evs.length - 3}</span>}
                 </div>
@@ -60,7 +66,7 @@ export function CuadriculaMes({ year, month, celdas, eventosPorDia, diaSeleccion
                 {/* escritorio: etiquetas con el título */}
                 <div className="hidden md:flex flex-col gap-1 mt-1 w-full min-w-0">
                   {visibles.map((e) => (
-                    <span key={e.id} title={tooltipChip(e)} style={{ background: PRIORIDAD_CHIP[e.prioridad].bg, color: PRIORIDAD_CHIP[e.prioridad].fg, ...fuente }} className="block truncate rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-medium">
+                    <span key={e.id} title={tooltipChip(e)} style={{ background: e.completado ? C.slateBg : PRIORIDAD_CHIP[e.prioridad].bg, color: e.completado ? C.slate : PRIORIDAD_CHIP[e.prioridad].fg, ...fuente }} className={`block truncate rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-medium ${e.completado ? "line-through" : ""}`}>
                       {textoChip(e)}
                     </span>
                   ))}

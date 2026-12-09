@@ -20,6 +20,18 @@ describe("chipsDelDia", () => {
   });
 });
 
+describe("chipsDelDia con eventos completados", () => {
+  const hecho = (id) => ({ ...ev(id), completado: true });
+  it("al resumir, se muestran primero los pendientes y el resto cuenta los completados", () => {
+    const r = chipsDelDia([hecho("a"), hecho("b"), ev("c"), ev("d"), ev("e")]);
+    expect(r.visibles.map((x) => x.id)).toEqual(["c", "d"]);
+    expect(r.resto).toBe(3);
+  });
+  it("si caben todos, conserva el orden original", () => {
+    expect(chipsDelDia([hecho("a"), ev("b")]).visibles.map((x) => x.id)).toEqual(["a", "b"]);
+  });
+});
+
 describe("textoChip y tooltipChip", () => {
   it("la etiqueta lleva solo el título; el tooltip agrega la hora cuando existe", () => {
     expect(textoChip(ev("a", "14:00"))).toBe("Evento a");

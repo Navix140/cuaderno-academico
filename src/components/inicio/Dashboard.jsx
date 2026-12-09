@@ -12,7 +12,7 @@ import { Saludo } from "./Saludo.jsx";
    ============================================================ */
 const retraso = (ms) => ({ "--retraso": `${ms}ms` });
 
-export function Dashboard({ materias, eventos, irATab, irAMateria, irAFecha, irAAccion, onReemplazar }) {
+export function Dashboard({ materias, eventos, irATab, irAMateria, irAFecha, irAAccion, onReemplazar, onAlternarEvento }) {
   const hoy = useHoy();
   const res = useMemo(() => resumenAgenda(eventos, hoy), [eventos, hoy]);
   const primeraVez = materias.length === 0 && eventos.length === 0;
@@ -30,7 +30,7 @@ export function Dashboard({ materias, eventos, irATab, irAMateria, irAFecha, irA
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
         <div className="escalonada lg:col-span-3" style={retraso(0)}>
-          <PanelSemana hoy={hoy} res={res} irAFecha={irAFecha} onNuevoEvento={nuevoEvento} onVerCalendario={() => irATab("calendario")} />
+          <PanelSemana hoy={hoy} res={res} irAFecha={irAFecha} onNuevoEvento={nuevoEvento} onVerCalendario={() => irATab("calendario")} onAlternarEvento={onAlternarEvento} />
         </div>
         <div className="escalonada lg:col-span-2" style={retraso(90)}>
           <PanelMaterias materias={materias} irAMateria={irAMateria} onNuevaMateria={nuevaMateria} onVerTodas={() => irATab("notas")} />

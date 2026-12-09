@@ -116,7 +116,7 @@ export function PanelRespaldo({ materias, eventos, onReemplazar }) {
           <button
             onClick={volverALoAnterior}
             style={{ color: armado ? C.red : C.pine, background: armado ? C.redBg : "transparent" }}
-            className="inline-flex items-center justify-center gap-1.5 text-sm font-medium rounded-control px-3 py-2 hover:opacity-80 transition-colors max-sm:min-h-[44px] shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 text-sm font-medium rounded-control px-3 py-2 hover:opacity-80 transition-colors tactil:min-h-[44px] shrink-0"
           >
             <RotateCcw size={15} aria-hidden="true" /> {armado ? "Toca de nuevo para restaurar" : "Volver a esos datos"}
           </button>

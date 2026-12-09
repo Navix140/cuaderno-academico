@@ -82,6 +82,11 @@ describe("sanitizarEventos", () => {
     expect(e.id).toBeTruthy();
   });
 
+  it("«completado» solo es verdadero si el valor es exactamente true (lo demás, pendiente)", () => {
+    const r = sanitizarEventos([{ ...base, completado: true }, { ...base, completado: "true" }, { ...base, completado: 1 }, base]);
+    expect(r.map((e) => e.completado)).toEqual([true, false, false, false]);
+  });
+
   it("conserva tipo y prioridad válidos", () => {
     const [e] = sanitizarEventos([{ ...base, tipo: "Examen", prioridad: "Alta", hora: "08:30" }]);
     expect(e).toMatchObject({ tipo: "Examen", prioridad: "Alta", hora: "08:30" });

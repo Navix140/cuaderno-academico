@@ -32,7 +32,7 @@ export function MateriaCard({ materia, onOpen, onDelete }) {
           onClick={(e) => { e.stopPropagation(); confirmar ? onDelete(materia.id) : setConfirmar(true); }}
           onMouseLeave={() => setConfirmar(false)}
           style={{ color: confirmar ? C.red : C.slate }}
-          className="shrink-0 inline-flex items-center justify-center p-1 hover:opacity-70 max-sm:w-11 max-sm:h-11 max-sm:-mt-2 max-sm:-mr-2"
+          className="shrink-0 inline-flex items-center justify-center p-1 hover:opacity-70 tactil:w-11 tactil:h-11 tactil:-mt-2 tactil:-mr-2"
           title="Eliminar materia"
           aria-label="Eliminar materia"
         >

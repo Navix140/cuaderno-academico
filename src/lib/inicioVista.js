@@ -12,16 +12,27 @@ export function saludoPorHora(hora) {
 
 export const actividades = (n) => `${n} ${n === 1 ? "actividad" : "actividades"}`;
 
-const porFechaYHora = (a, b) => a.fecha.localeCompare(b.fecha) || (a.hora || "").localeCompare(b.hora || "") || a.titulo.localeCompare(b.titulo);
+// Por día; dentro de cada día, lo pendiente primero y lo completado al final.
+const porFechaYHora = (a, b) =>
+  a.fecha.localeCompare(b.fecha)
+  || Number(Boolean(a.completado)) - Number(Boolean(b.completado))
+  || (a.hora || "").localeCompare(b.hora || "")
+  || a.titulo.localeCompare(b.titulo);
 
-// Eventos de hoy y de la semana, y el primero que queda después de la ventana.
+// Eventos de hoy y de la semana (los completados se siguen viendo, atenuados), con sus conteos.
+// El resumen y las frases cuentan solo lo pendiente; «siguiente» es el primer pendiente después de la ventana.
 export function resumenAgenda(eventos, hoy) {
   const futuros = eventos.filter((e) => e.fecha >= hoy).sort(porFechaYHora);
   const semana = futuros.filter((e) => diasEntre(hoy, e.fecha) < DIAS_VENTANA);
+  const deHoy = semana.filter((e) => e.fecha === hoy);
+  const pendientes = (lista) => lista.filter((e) => !e.completado).length;
   return {
-    hoy: semana.filter((e) => e.fecha === hoy),
+    hoy: deHoy,
     semana,
-    siguiente: futuros.find((e) => diasEntre(hoy, e.fecha) >= DIAS_VENTANA) ?? null,
+    pendientesHoy: pendientes(deHoy),
+    pendientesSemana: pendientes(semana),
+    completadasHoy: deHoy.length - pendientes(deHoy),
+    siguiente: futuros.find((e) => !e.completado && diasEntre(hoy, e.fecha) >= DIAS_VENTANA) ?? null,
     hayEventos: eventos.length > 0,
   };
 }
@@ -37,15 +48,18 @@ export function agruparPorDia(eventos) {
 }
 
 export function fraseResumen(res) {
-  const nHoy = res.hoy.length;
-  const nSemana = res.semana.length;
-  if (nHoy > 0) {
-    const resto = nSemana - nHoy;
+  const { pendientesHoy, pendientesSemana, completadasHoy } = res;
+  if (pendientesHoy > 0) {
+    const resto = pendientesSemana - pendientesHoy;
     return resto > 0
-      ? `Hoy tienes ${actividades(nHoy)} y ${resto} más en los próximos días.`
-      : `Hoy tienes ${actividades(nHoy)}.`;
+      ? `Hoy tienes ${actividades(pendientesHoy)} y ${resto} más en los próximos días.`
+      : `Hoy tienes ${actividades(pendientesHoy)}.`;
   }
-  if (nSemana > 0) return `Hoy estás libre; en los próximos 7 días tienes ${actividades(nSemana)}.`;
+  if (completadasHoy > 0) {
+    return pendientesSemana > 0 ? `¡Hoy ya cumpliste todo! Más adelante tienes ${actividades(pendientesSemana)} esta semana.` : "¡Hoy ya cumpliste todo!";
+  }
+  if (pendientesSemana > 0) return `Hoy estás libre; en los próximos 7 días tienes ${actividades(pendientesSemana)}.`;
+  if (res.semana.length > 0) return "¡Estás al día! Completaste todo lo de esta semana.";
   if (res.siguiente) return "Semana tranquila: no tienes actividades en los próximos 7 días.";
   return res.hayEventos ? "No tienes actividades por delante. ¡Buen momento para adelantarte!" : "Todo listo para empezar el semestre.";
 }

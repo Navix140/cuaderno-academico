@@ -7,5 +7,9 @@ export default {
       borderRadius: { control: "12px", card: "18px" },
     },
   },
-  plugins: [],
+  plugins: [
+    // «tactil:» aplica solo cuando el puntero principal es el dedo (teléfonos y tablets),
+    // sin importar el ancho de pantalla: ahí los botones deben medir al menos 44 px.
+    ({ addVariant }) => addVariant("tactil", "@media (pointer: coarse)"),
+  ],
 };

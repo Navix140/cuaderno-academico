@@ -10,7 +10,7 @@ import { EstadoVacio } from "../Ilustracion.jsx";
 import { EventoItem } from "./EventoItem.jsx";
 import { CuadriculaMes } from "./CuadriculaMes.jsx";
 
-const plantillaEvento = (fecha) => ({ titulo: "", fecha, hora: "", tipo: "Examen", prioridad: "Media", descripcion: "" });
+const plantillaEvento = (fecha) => ({ titulo: "", fecha, hora: "", tipo: "Examen", prioridad: "Media", descripcion: "", completado: false });
 
 export function CalendarioModule({ eventos, setEventos, diaInicial, accionInicial }) {
   const hoy = useHoy();
@@ -62,6 +62,7 @@ export function CalendarioModule({ eventos, setEventos, diaInicial, accionInicia
     setDiaSeleccionado(form.fecha);
     setCursor(parseIsoLocal(form.fecha));
   };
+  const alternarCompletado = (id) => setEventos(eventos.map((e) => (e.id === id ? { ...e, completado: !e.completado } : e)));
   const eliminarEvento = (id) => { setEventos(eventos.filter((e) => e.id !== id)); setConfirmarId(null); };
 
   // En pantallas angostas el detalle queda debajo del mes: si no se ve, lo acercamos.
@@ -83,6 +84,7 @@ export function CalendarioModule({ eventos, setEventos, diaInicial, accionInicia
     e,
     confirmando: confirmarId === e.id,
     onToggleConfirmar: () => setConfirmarId(confirmarId === e.id ? null : e.id),
+    onToggleCompletado: () => alternarCompletado(e.id),
     onEdit: () => setModal(e),
     onDelete: () => eliminarEvento(e.id),
   });
@@ -99,7 +101,7 @@ export function CalendarioModule({ eventos, setEventos, diaInicial, accionInicia
                 aria-pressed={vista === id}
                 onClick={() => setVista(id)}
                 style={{ background: vista === id ? C.pine : "transparent", color: vista === id ? C.white : C.inkSoft, fontFamily: "Inter, sans-serif" }}
-                className="rounded-control px-3.5 py-1.5 text-sm font-medium transition-colors max-sm:min-h-[44px]"
+                className="rounded-control px-3.5 py-1.5 text-sm font-medium transition-colors tactil:min-h-[44px]"
               >
                 {label}
               </button>
@@ -141,7 +143,7 @@ export function CalendarioModule({ eventos, setEventos, diaInicial, accionInicia
         </div>
       ) : (
         <div style={SUPERFICIE} className="rounded-card p-4 flex flex-col gap-4">
-          <label style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="inline-flex items-center gap-2 text-sm w-fit max-sm:min-h-[44px]">
+          <label style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="inline-flex items-center gap-2 text-sm w-fit tactil:min-h-[44px]">
             <input type="checkbox" checked={verAnteriores} onChange={(e) => setVerAnteriores(e.target.checked)} style={{ accentColor: C.pine }} className="w-4 h-4" />
             Mostrar también los anteriores
           </label>

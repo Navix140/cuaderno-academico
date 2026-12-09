@@ -37,7 +37,7 @@ export function MateriaDetalle({ materia, onUpdate, onBack }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <button onClick={onBack} style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="inline-flex items-center gap-1.5 text-sm w-fit max-sm:min-h-[44px]">
+      <button onClick={onBack} style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="inline-flex items-center gap-1.5 text-sm w-fit tactil:min-h-[44px]">
         <ArrowLeft size={15} /> Volver a materias
       </button>
 

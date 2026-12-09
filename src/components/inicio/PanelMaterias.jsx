@@ -52,7 +52,7 @@ export function PanelMaterias({ materias, irAMateria, onNuevaMateria, onVerTodas
               );
             })}
           </div>
-          <button onClick={onVerTodas} style={{ color: C.pine, borderTop: `1px solid ${C.ruleSoft}`, ...fuente }} className="text-sm font-medium text-left px-4 py-2.5 max-sm:py-3.5 hover:bg-black/[0.03] mt-auto">
+          <button onClick={onVerTodas} style={{ color: C.pine, borderTop: `1px solid ${C.ruleSoft}`, ...fuente }} className="text-sm font-medium text-left px-4 py-2.5 tactil:py-3.5 hover:bg-black/[0.03] mt-auto">
             {materias.length > MAXIMO ? `Ver las ${materias.length} materias →` : "Ver todas tus materias →"}
           </button>
         </>

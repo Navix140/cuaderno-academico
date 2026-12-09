@@ -62,5 +62,6 @@ export function sanitizarEventos(lista) {
       tipo: TIPOS_EVENTO.includes(e.tipo) ? e.tipo : "Otro",
       prioridad: PRIORIDADES.includes(e.prioridad) ? e.prioridad : "Media",
       descripcion: esTexto(e.descripcion) ? e.descripcion : "",
+      completado: e.completado === true,
     }));
 }

@@ -794,3 +794,92 @@ describe("respaldo: descargar e importar", () => {
     expect(panel().queryByRole("button", { name: /Volver a esos datos/ })).toBeNull();
   });
 });
+
+describe("eventos completados", () => {
+  const ev = (id, titulo, dias, extra = {}) => ({ id, titulo, fecha: isoDesplazado(dias), tipo: "Examen", prioridad: "Alta", descripcion: "", hora: "", ...extra });
+  const guardarEventos = (eventos) => localStorage.setItem(CLAVE, JSON.stringify({ materias: [], eventos }));
+  const casilla = (titulo, dentro = screen) => dentro.getByRole("checkbox", { name: `Marcar como completado: ${titulo}` });
+
+  it("en el panel del día se marca y desmarca; se tacha, se guarda y se puede deshacer", async () => {
+    guardarEventos([ev("a", "Parcial de Cálculo", 0)]);
+    await abrirApp();
+    nav("Calendario");
+    const panel = within(screen.getByRole("heading", { level: 3, name: "Hoy" }).parentElement);
+    expect(casilla("Parcial de Cálculo", panel).getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(casilla("Parcial de Cálculo", panel));
+    expect(casilla("Parcial de Cálculo", panel).getAttribute("aria-checked")).toBe("true");
+    expect(panel.getByText("Parcial de Cálculo").className).toContain("line-through");
+    await waitFor(() => expect(guardado().eventos[0].completado).toBe(true));
+    fireEvent.click(casilla("Parcial de Cálculo", panel));
+    await waitFor(() => expect(guardado().eventos[0].completado).toBe(false));
+    expect(panel.getByText("Parcial de Cálculo").className).not.toContain("line-through");
+  });
+
+  it("la etiqueta del día en la cuadrícula también se ve tachada", async () => {
+    guardarEventos([ev("a", "Taller", 0, { completado: true }), ev("b", "Quiz", 0)]);
+    await abrirApp();
+    nav("Calendario");
+    const celda = within(screen.getByRole("button", { name: new RegExp(`^${fmtFechaLarga(isoDesplazado(0))}`) }));
+    expect(celda.getByText("Taller").className).toContain("line-through");
+    expect(celda.getByText("Quiz").className).not.toContain("line-through");
+  });
+
+  it("se puede completar desde Inicio sin entrar al calendario; el resumen y el contador cambian", async () => {
+    guardarEventos([ev("a", "Entrega de Ética", 0), ev("b", "Quiz", 2)]);
+    await abrirApp();
+    expect(screen.getByText("Hoy tienes 1 actividad y 1 más en los próximos días.")).toBeTruthy();
+    const semana = within(screen.getByRole("region", { name: "Hoy y esta semana" }));
+    expect(semana.getByLabelText("2 pendientes")).toBeTruthy();
+    fireEvent.click(casilla("Entrega de Ética", semana));
+    expect(await screen.findByText("¡Hoy ya cumpliste todo! Más adelante tienes 1 actividad esta semana.")).toBeTruthy();
+    expect(semana.getByLabelText("1 pendientes")).toBeTruthy();
+    expect(semana.getByText("Entrega de Ética").className).toContain("line-through"); // sigue visible, atenuado
+    await waitFor(() => expect(guardado().eventos.find((e) => e.id === "a").completado).toBe(true));
+    expect(screen.getByRole("heading", { level: 2 })).toBeTruthy(); // no cambió de pantalla
+  });
+
+  it("al completar todo lo de la semana, dice que estás al día", async () => {
+    guardarEventos([ev("a", "Único", 3)]);
+    await abrirApp();
+    fireEvent.click(casilla("Único"));
+    expect(await screen.findByText("¡Estás al día! Completaste todo lo de esta semana.")).toBeTruthy();
+  });
+
+  it("tocar el título de un evento (no la casilla) sigue abriendo el calendario", async () => {
+    guardarEventos([ev("a", "Entrega de Ética", 2)]);
+    await abrirApp();
+    fireEvent.click(within(screen.getByRole("region", { name: "Hoy y esta semana" })).getByText("Entrega de Ética"));
+    expect(await screen.findByRole("heading", { level: 2, name: "Calendario" })).toBeTruthy();
+  });
+
+  it("también funciona en la vista Agenda", async () => {
+    guardarEventos([ev("a", "Presentación", 1)]);
+    await abrirApp();
+    nav("Calendario");
+    fireEvent.click(screen.getByRole("button", { name: "Agenda" }));
+    fireEvent.click(casilla("Presentación"));
+    await waitFor(() => expect(guardado().eventos[0].completado).toBe(true));
+    expect(casilla("Presentación").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("un evento nuevo nace pendiente y editarlo no lo desmarca", async () => {
+    guardarEventos([ev("a", "Hecho", 0, { completado: true })]);
+    await abrirApp();
+    nav("Calendario");
+    fireEvent.click(boton(/Nuevo evento/));
+    fireEvent.change(screen.getByPlaceholderText(/Parcial de Cálculo/), { target: { value: "Nuevo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(guardado().eventos).toHaveLength(2));
+    expect(guardado().eventos.find((e) => e.titulo === "Nuevo").completado).toBe(false);
+    fireEvent.click(screen.getAllByRole("button", { name: "Editar evento" })[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(guardado().eventos.find((e) => e.id === "a").completado).toBe(true);
+  });
+
+  it("los datos de antes (sin el campo) siguen funcionando como pendientes", async () => {
+    localStorage.setItem(CLAVE, JSON.stringify({ materias: [], eventos: [{ id: "v", titulo: "Viejo", fecha: isoDesplazado(1), tipo: "Quiz", prioridad: "Baja" }] }));
+    await abrirApp();
+    expect(casilla("Viejo").getAttribute("aria-checked")).toBe("false");
+  });
+});

@@ -45,7 +45,7 @@ export function NotasModule({ materias, setMaterias, focoInicial, accionInicial 
           <input
             autoFocus
             style={inputStyle}
-            className="flex-1 min-w-full sm:min-w-0 rounded-control px-3 py-2 text-sm max-sm:min-h-[44px]"
+            className="flex-1 min-w-full sm:min-w-0 rounded-control px-3 py-2 text-sm tactil:min-h-[44px]"
             placeholder="Nombre de la materia (ej. Cálculo Integral)"
             value={nuevoNombre}
             onChange={(e) => setNuevoNombre(e.target.value)}

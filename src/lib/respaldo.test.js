@@ -6,7 +6,7 @@ import {
 
 const materia = (id, evaluaciones = []) => ({ id, nombre: `Materia ${id}`, notaMinima: 3, evaluaciones });
 const evaluacion = (id, porcentaje = 50, nota = "") => ({ id, nombre: `E${id}`, porcentaje, nota });
-const evento = (id, fecha = "2026-12-10") => ({ id, titulo: `Evento ${id}`, fecha, hora: "", tipo: "Examen", prioridad: "Alta", descripcion: "" });
+const evento = (id, fecha = "2026-12-10") => ({ id, titulo: `Evento ${id}`, fecha, hora: "", tipo: "Examen", prioridad: "Alta", descripcion: "", completado: false });
 const DATOS = { materias: [materia("m1", [evaluacion("a", 30, 3.5), evaluacion("b", 70)])], eventos: [evento("e1"), evento("e2", "2026-12-12")] };
 
 // almacén falso con la misma interfaz que localStorage
@@ -44,6 +44,11 @@ describe("leerRespaldo: lo que acepta", () => {
     const r = leerRespaldo(JSON.stringify(DATOS));
     expect(r.ok).toBe(true);
     expect(r.exportadoEn).toBeNull();
+  });
+  it("conserva los eventos completados y trata como pendientes los de respaldos antiguos sin el campo", () => {
+    const antiguo = { id: "x", titulo: "Viejo", fecha: "2026-12-10", hora: "", tipo: "Examen", prioridad: "Alta", descripcion: "" }; // sin «completado»
+    const r = leerRespaldo(JSON.stringify({ materias: [], eventos: [{ ...evento("hecho"), completado: true }, antiguo, { ...evento("raro"), completado: "si" }] }));
+    expect(r.eventos.map((e) => e.completado)).toEqual([true, false, false]); // solo `true` cuenta
   });
   it("acepta un respaldo vacío (sin nada que perder ni ganar)", () => {
     const r = leerRespaldo(JSON.stringify({ aplicacion: APP_ID, version: 1, materias: [], eventos: [] }));

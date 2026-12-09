@@ -13,7 +13,7 @@ Que cada estudiante pueda adaptar la aplicación a la forma en que le califican 
 ### Inicio
 
 - Saludo según la hora y una frase que resume el día («Hoy tienes 1 actividad y 4 más en los próximos días»).
-- **Hoy y esta semana:** los eventos de los próximos 7 días, agrupados por día; tocar uno abre el calendario en esa fecha.
+- **Hoy y esta semana:** los eventos de los próximos 7 días, agrupados por día; tocar uno abre el calendario en esa fecha, y su casilla permite **marcarlo como completado** sin salir de Inicio (queda tachado y la frase del día se actualiza: «¡Hoy ya cumpliste todo!»).
 - **Mis materias:** barra de progreso y dato clave de cada una («Necesitas 2.79», «Máximo 2.75»…); las que más atención necesitan van primero.
 - Acciones rápidas «Nueva materia» y «Nuevo evento» que abren directamente el formulario.
 - **Respaldo de tus datos** (ver más abajo) y guía de uso (abierta solo la primera vez).
@@ -35,6 +35,7 @@ Que cada estudiante pueda adaptar la aplicación a la forma en que le califican 
 - En escritorio, cada día muestra etiquetas de color por prioridad con el título del evento (la hora en el tooltip) y un «+» al pasar el cursor para crear un evento justo en ese día. En el celular se muestran puntos de color.
 - Crear, ver, editar y eliminar eventos con título, fecha, hora opcional, tipo, prioridad y descripción opcional.
 - Tipos de evento: Examen, Parcial, Quiz, Taller, Trabajo, Proyecto, Entrega, Presentación, Tarea y Otro.
+- **Eventos completados:** una casilla en cada evento (panel del día, agenda e Inicio) los marca como hechos; se ven tachados y atenuados, y no cuentan como pendientes. Es reversible con otro toque.
 - Al guardar un evento, el calendario se mueve a su fecha. El «hoy» se actualiza solo al pasar la medianoche.
 
 ### Respaldo de tus datos
@@ -44,10 +45,10 @@ Que cada estudiante pueda adaptar la aplicación a la forma en que le califican 
 - Antes de reemplazar se guarda una copia de lo que tenías, y puedes volver a esos datos (con doble clic) desde la misma tarjeta.
 - Sirve para no perder tus datos y para llevarlos a otro dispositivo.
 
-### Uso en celular
+### Teléfonos y tablets
 
-- Barra de navegación inferior y botón flotante «+» para la acción principal de cada sección (en escritorio se mantiene la navegación superior).
-- Zonas táctiles de al menos 44 px y campos de 16 px para evitar el zoom automático de Safari en iPhone.
+- Barra de navegación inferior y botón flotante «+» en pantallas angostas (en pantallas anchas se mantiene la navegación superior).
+- En **cualquier dispositivo táctil** (teléfono o tablet, de cualquier ancho) los botones y campos miden al menos 44 px y los campos usan 16 px para evitar el zoom automático de Safari; con mouse conservan su tamaño compacto.
 - La tabla de evaluaciones se convierte en tarjetas con etiquetas visibles.
 
 ### Diseño y accesibilidad
