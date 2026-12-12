@@ -1,5 +1,6 @@
 // Respaldo de datos: crear, leer (validando todo) y recordar cuándo se hizo.
 import { FECHA_ISO, sanitizarEventos, sanitizarMaterias, uid } from "./datos.js";
+import { obtenerAlmacen } from "./almacenamiento.js";
 import { diasEntre, isoLocal } from "./fechas.js";
 
 export const APP_ID = "cuaderno-academico";
@@ -82,7 +83,7 @@ export function estadoRespaldo(ultimaFecha, hayDatos, hoy) {
 }
 
 /* ---------- memoria del navegador (con try/catch: puede estar bloqueada o llena) ---------- */
-export function leerUltimoRespaldo(almacen = localStorage) {
+export function leerUltimoRespaldo(almacen = obtenerAlmacen()) {
   try {
     const v = JSON.parse(almacen.getItem(CLAVE_FECHA));
     return typeof v?.fecha === "string" && FECHA_ISO.test(v.fecha) ? v.fecha : null;
@@ -91,7 +92,7 @@ export function leerUltimoRespaldo(almacen = localStorage) {
   }
 }
 
-export function guardarUltimoRespaldo(fecha, almacen = localStorage) {
+export function guardarUltimoRespaldo(fecha, almacen = obtenerAlmacen()) {
   try {
     almacen.setItem(CLAVE_FECHA, JSON.stringify({ fecha }));
     return true;
@@ -101,16 +102,17 @@ export function guardarUltimoRespaldo(fecha, almacen = localStorage) {
 }
 
 // Copia de lo que había antes de importar, para poder volver atrás.
-export function guardarAnterior({ materias, eventos }, ahora = new Date(), almacen = localStorage) {
+export function guardarAnterior({ materias, eventos }, ahora = new Date(), almacen = obtenerAlmacen()) {
   try {
-    almacen.setItem(CLAVE_ANTERIOR, JSON.stringify({ guardadoEn: ahora.toISOString(), materias, eventos }));
-    return true;
+    const texto = JSON.stringify({ guardadoEn: ahora.toISOString(), materias, eventos });
+    almacen.setItem(CLAVE_ANTERIOR, texto);
+    return almacen.getItem(CLAVE_ANTERIOR) === texto; // comprobado leyendo de vuelta
   } catch {
-    return false;
+    return false; // si falla, la copia que ya existía sigue como estaba
   }
 }
 
-export function leerAnterior(almacen = localStorage) {
+export function leerAnterior(almacen = obtenerAlmacen()) {
   try {
     const v = JSON.parse(almacen.getItem(CLAVE_ANTERIOR));
     const materias = sanitizarMaterias(v?.materias);
@@ -122,6 +124,6 @@ export function leerAnterior(almacen = localStorage) {
   }
 }
 
-export function borrarAnterior(almacen = localStorage) {
+export function borrarAnterior(almacen = obtenerAlmacen()) {
   try { almacen.removeItem(CLAVE_ANTERIOR); } catch { /* sin acceso: nada que borrar */ }
 }

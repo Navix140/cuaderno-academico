@@ -1,11 +1,15 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { BookOpen, CalendarDays, LayoutGrid } from "lucide-react";
-import { SEED_MATERIAS, sanitizarMaterias, sanitizarEventos } from "./lib/datos.js";
+import { cargarDatos, guardarDatos, prepararReemplazo } from "./lib/almacenamiento.js";
+import { descargarTexto } from "./lib/descarga.js";
+import { crearRespaldo, nombreArchivo } from "./lib/respaldo.js";
 import { C } from "./tema.js";
 import { NotasModule } from "./components/notas/NotasModule.jsx";
 import { CalendarioModule } from "./components/calendario/CalendarioModule.jsx";
 import { Dashboard } from "./components/inicio/Dashboard.jsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
+import { AvisoDatos } from "./components/AvisoDatos.jsx";
+import { RecuperacionDatos } from "./components/RecuperacionDatos.jsx";
 import { Marca } from "./components/ui.jsx";
 
 export default function App() {
@@ -13,6 +17,11 @@ export default function App() {
   const [materias, setMaterias] = useState([]);
   const [eventos, setEventos] = useState([]);
   const [loaded, setLoaded] = useState(false);
+  const [puedeGuardar, setPuedeGuardar] = useState(false);
+  const [proteccion, setProteccion] = useState(null); // datos ilegibles o incompatibles: no se guarda nada
+  // Estado del guardado: "normal" | "no_disponible" (el navegador lo bloquea) | "fallo" (no se pudo guardar) | "recuperado"
+  const [estadoGuardado, setEstadoGuardado] = useState("normal");
+  const [saneado, setSaneado] = useState(null); // { corregidos, descartados } al abrir
   const [focoMateriaId, setFocoMateriaId] = useState(null);
   const [focoFecha, setFocoFecha] = useState(null);
   const [accion, setAccion] = useState(null); // "nueva-materia" | "nuevo-evento" (desde Inicio)
@@ -34,27 +43,63 @@ export default function App() {
     try { window.scrollTo({ top: 0 }); } catch { /* entornos sin scroll */ }
   }, [tab]);
 
-  useEffect(() => {
-    try {
-      const guardado = JSON.parse(localStorage.getItem("cuaderno-academico"));
-      setMaterias(sanitizarMaterias(guardado?.materias) ?? SEED_MATERIAS);
-      setEventos(sanitizarEventos(guardado?.eventos) ?? []);
-    } catch {
-      setMaterias(SEED_MATERIAS);
-      setEventos([]);
-    } finally {
-      setLoaded(true);
+  // Carga los datos. Leer nunca escribe: si algo no se puede leer con seguridad, entramos en
+  // modo protegido y el guardado automático queda desactivado hasta que la persona decida.
+  // Devuelve true si la carga fue sana.
+  const cargar = () => {
+    const r = cargarDatos();
+    if (r.estado === "protegido") {
+      setProteccion(r);
+      setPuedeGuardar(false);
+      return false;
     }
-  }, []);
+    setMaterias(r.datos.materias);
+    setEventos(r.datos.eventos);
+    setProteccion(null);
+    setPuedeGuardar(r.puedeGuardar);
+    setEstadoGuardado(r.estado === "sin_acceso" ? "no_disponible" : "normal");
+    setSaneado(r.estado === "ok" && r.descartados + r.corregidos > 0 ? { corregidos: r.corregidos, descartados: r.descartados } : null);
+    return true;
+  };
 
   useEffect(() => {
-    if (!loaded) return;
-    try {
-      localStorage.setItem("cuaderno-academico", JSON.stringify({ materias, eventos }));
-    } catch (error) {
-      console.warn("No se pudo guardar en este navegador:", error);
-    }
-  }, [materias, eventos, loaded]);
+    cargar();
+    setLoaded(true);
+  }, []);
+
+  // Intenta guardar y recuerda si funcionó. El aviso de fallo solo se quita cuando un guardado se comprueba bien.
+  const intentarGuardar = () => {
+    const ok = guardarDatos({ materias, eventos });
+    setEstadoGuardado((previo) => (ok ? (previo === "fallo" ? "recuperado" : previo) : "fallo"));
+    return ok;
+  };
+  const intentarGuardarRef = useRef(intentarGuardar);
+  intentarGuardarRef.current = intentarGuardar;
+
+  useEffect(() => {
+    if (!loaded || !puedeGuardar) return;
+    intentarGuardar();
+  }, [materias, eventos, loaded, puedeGuardar]);
+
+  // Mientras no se pueda guardar, al volver a la pestaña se reintenta (quizá ya liberaste espacio).
+  useEffect(() => {
+    if (estadoGuardado !== "fallo") return undefined;
+    const alVolver = () => intentarGuardarRef.current();
+    window.addEventListener("focus", alVolver);
+    return () => window.removeEventListener("focus", alVolver);
+  }, [estadoGuardado]);
+
+  const descargarRespaldoAhora = () => descargarTexto(nombreArchivo(), JSON.stringify(crearRespaldo({ materias, eventos }), null, 2));
+
+  // Salir del modo protegido (importar un respaldo o empezar de cero): primero se copia el original.
+  const salirDeProteccion = (nuevos) => {
+    if (!prepararReemplazo(proteccion?.crudo)) return false;
+    setMaterias(nuevos.materias);
+    setEventos(nuevos.eventos);
+    setProteccion(null);
+    setPuedeGuardar(true);
+    return true;
+  };
 
   const NAV = [
     { id: "inicio", label: "Inicio", icon: LayoutGrid },
@@ -110,6 +155,15 @@ export default function App() {
             ))}
           </nav>
         </div>
+        <AvisoDatos
+          estado={proteccion ? "normal" : estadoGuardado}
+          saneado={proteccion ? null : saneado}
+          hayDatos={materias.length + eventos.length > 0}
+          onDescargar={descargarRespaldoAhora}
+          onReintentar={intentarGuardar}
+          onCerrarRecuperado={() => setEstadoGuardado("normal")}
+          onCerrarSaneado={() => setSaneado(null)}
+        />
       </header>
 
       <main className="app-main mx-auto px-5 py-8 max-sm:pt-6 max-sm:pb-40">
@@ -117,6 +171,8 @@ export default function App() {
           <div className="entrada">
           {!loaded ? (
             <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm">Cargando…</p>
+          ) : proteccion ? (
+            <RecuperacionDatos proteccion={proteccion} onReintentar={cargar} onSalir={salirDeProteccion} />
           ) : tab === "inicio" ? (
             <Dashboard materias={materias} eventos={eventos} irATab={irATab} irAMateria={irAMateria} irAFecha={irAFecha} irAAccion={irAAccion} onReemplazar={reemplazarDatos} onAlternarEvento={alternarEvento} />
           ) : tab === "notas" ? (

@@ -167,6 +167,20 @@ describe("memoria del navegador", () => {
     borrarAnterior(a);
     expect(leerAnterior(a)).toBeNull();
   });
+  it("si falla guardar una copia nueva, la copia anterior que ya existía queda intacta", () => {
+    const a = almacen();
+    expect(guardarAnterior(DATOS, new Date("2026-12-06T10:00:00Z"), a)).toBe(true);
+    const antes = a.getItem("cuaderno-academico-anterior");
+    // ahora el almacén rechaza toda escritura (disco lleno)
+    const llena = { getItem: a.getItem, setItem() { throw new Error("lleno"); }, removeItem: a.removeItem };
+    expect(guardarAnterior({ materias: [], eventos: [] }, new Date("2026-12-07T10:00:00Z"), llena)).toBe(false);
+    expect(a.getItem("cuaderno-academico-anterior")).toBe(antes);
+    expect(leerAnterior(a).materias).toEqual(DATOS.materias);
+  });
+  it("una copia que no queda escrita igual que se envió cuenta como fallida", () => {
+    const a = { setItem() {}, getItem: () => "otra cosa", removeItem() {} };
+    expect(guardarAnterior(DATOS, new Date(), a)).toBe(false);
+  });
   it("si la memoria está llena o bloqueada, no lanza y avisa con false", () => {
     const llena = almacen({}, true);
     expect(guardarUltimoRespaldo("2026-12-06", llena)).toBe(false);

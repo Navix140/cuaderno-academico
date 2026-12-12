@@ -10,7 +10,7 @@ import { BotonPrimario, BotonSecundario } from "../ui.jsx";
 const fuente = { fontFamily: "Inter, sans-serif" };
 const resumen = (m, e) => `${contar(m, "materia", "materias")} y ${contar(e, "evento", "eventos")}`;
 
-export function ModalImportar({ pendiente, actual, onConfirm, onCancel }) {
+export function ModalImportar({ pendiente, actual, onConfirm, onCancel, avisoReemplazo }) {
   const hayActual = actual.materias.length + actual.eventos.length > 0;
   const fecha = pendiente.exportadoEn;
   return (
@@ -29,9 +29,9 @@ export function ModalImportar({ pendiente, actual, onConfirm, onCancel }) {
       )}
 
       <p style={{ color: C.inkSoft, ...fuente }} className="text-sm">
-        {hayActual
+        {avisoReemplazo ?? (hayActual
           ? <>Esto <strong style={{ color: C.ink }}>reemplazará</strong> tus datos actuales ({resumen(actual.materias.length, actual.eventos.length)}). Antes guardo una copia por si quieres volver atrás.</>
-          : "Tu cuaderno todavía está vacío, así que no se reemplaza nada."}
+          : "Tu cuaderno todavía está vacío, así que no se reemplaza nada.")}
       </p>
 
       <div className="flex justify-end gap-2 mt-1">

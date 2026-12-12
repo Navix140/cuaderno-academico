@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Archive, Download, RotateCcw, Upload } from "lucide-react";
 import { descargarTexto, leerArchivoTexto } from "../../lib/descarga.js";
-import { isoLocal } from "../../lib/fechas.js";
+import { fmtFechaLarga, isoLocal } from "../../lib/fechas.js";
 import {
   LIMITE_BYTES, borrarAnterior, contar, crearRespaldo, estadoRespaldo, guardarAnterior, guardarUltimoRespaldo,
   leerAnterior, leerRespaldo, leerUltimoRespaldo, nombreArchivo,
@@ -20,6 +20,11 @@ import { ModalImportar } from "./ModalImportar.jsx";
 const fuente = { fontFamily: "Inter, sans-serif" };
 const COLOR_NIVEL = { vacio: C.inkSoft, pendiente: C.highlightText, reciente: C.green, antiguo: C.highlightText };
 const PUNTO_NIVEL = { vacio: C.slate, pendiente: C.highlight, reciente: C.pine, antiguo: C.highlight };
+// Fecha local de la copia, para que se vea a qué momento corresponde.
+const fechaCopia = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : fmtFechaLarga(isoLocal(d));
+};
 const resumen = (m, e) => `${contar(m, "materia", "materias")} y ${contar(e, "evento", "eventos")}`;
 
 export function PanelRespaldo({ materias, eventos, onReemplazar }) {
@@ -63,9 +68,20 @@ export function PanelRespaldo({ materias, eventos, onReemplazar }) {
   };
 
   const confirmarImportacion = () => {
-    const guardado = guardarAnterior({ materias, eventos });
-    if (!guardado) borrarAnterior(); // que no quede una copia vieja que parezca la de ahora
-    setAnterior(guardado ? leerAnterior() : null);
+    // Solo hay algo que proteger si ya tienes datos. Sin datos no se crea copia y NO se toca la que exista
+    // (guardar una copia vacía encima destruiría una copia útil).
+    if (hayDatos && !guardarAnterior({ materias, eventos })) {
+      // No se pudo crear la copia nueva: no se importa nada, tus datos siguen intactos y la copia
+      // anterior (si había) NO se borra: es una posibilidad de recuperación que no debemos perder.
+      const conservada = leerAnterior() !== null;
+      setPendiente(null);
+      setMensaje({
+        tipo: "error",
+        texto: `No fue posible crear una copia nueva de tus datos actuales (el almacenamiento está lleno o no está disponible), así que no importé nada y tus datos siguen intactos.${conservada ? " La copia anterior que ya tenías se conserva." : ""} Descarga un respaldo, libera espacio e inténtalo de nuevo.`,
+      });
+      return;
+    }
+    setAnterior(leerAnterior());
     onReemplazar({ materias: pendiente.materias, eventos: pendiente.eventos });
     setMensaje({ tipo: "ok", texto: `Listo: se importaron ${resumen(pendiente.materias.length, pendiente.eventos.length)}.` });
     setPendiente(null);
@@ -111,7 +127,7 @@ export function PanelRespaldo({ materias, eventos, onReemplazar }) {
       {anterior && (
         <div style={{ borderTop: `1px solid ${C.ruleSoft}`, ...fuente }} className="pt-3 flex flex-col sm:flex-row sm:items-center gap-2 justify-between">
           <p style={{ color: C.inkSoft }} className="text-xs">
-            Antes de importar tenías {resumen(anterior.materias.length, anterior.eventos.length)}. Aún puedes volver a ellos.
+            Antes de importar tenías {resumen(anterior.materias.length, anterior.eventos.length)}{fechaCopia(anterior.guardadoEn) ? ` (copia del ${fechaCopia(anterior.guardadoEn)})` : ""}. Aún puedes volver a ellos.
           </p>
           <button
             onClick={volverALoAnterior}

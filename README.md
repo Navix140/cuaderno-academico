@@ -141,6 +141,7 @@ cuaderno-academico/
     └── lib/                     # Lógica pura, sin React, con sus pruebas (*.test.js)
         ├── calculos.js          # Cálculo de notas y estados
         ├── datos.js             # Modelo de datos y validación de lo guardado
+        ├── almacenamiento.js    # Guardado versionado, migraciones y copias de seguridad
         ├── respaldo.js          # Crear, leer y validar respaldos
         ├── materiaVista.js, inicioVista.js, calendarioVista.js   # Textos y datos de cada pantalla
         ├── fechas.js, useHoy.js, useConfirmar.js, enfoque.js, descarga.js
@@ -153,8 +154,17 @@ cuaderno-academico/
 - Los datos se guardan únicamente en el `localStorage` de tu navegador, bajo la clave `cuaderno-academico`. No se envían a ningún servidor.
 - Por eso los datos pertenecen a cada navegador y dispositivo: no se sincronizan y se pierden si borras los datos del sitio. **Usa «Descargar respaldo»** para conservarlos y llevarlos a otro dispositivo.
 - Además de los datos, el navegador guarda la fecha del último respaldo (`cuaderno-academico-respaldo`) y, tras una importación, una copia de lo anterior (`cuaderno-academico-anterior`).
-- Al cargar o importar, los datos se validan y se corrigen si vienen dañados. Si el navegador no permite guardar, la aplicación sigue funcionando pero no conserva los cambios.
+- Al cargar o importar, los datos se validan. Lo que se corrija o se quite se avisa y antes se guarda una copia del original (ver «Protección de los datos»). Si el navegador no permite guardar, la aplicación sigue funcionando pero **no conserva los cambios y te lo avisa** de forma visible.
 - Para empezar de cero, borra los datos del sitio desde la configuración del navegador.
+
+### Protección de los datos
+
+- Lo guardado lleva un número de versión (`schemaVersion`) y se actualiza con migraciones controladas. **Leer nunca escribe**: los datos solo se vuelven a guardar cuando la carga fue sana.
+- Si los datos están dañados, son de una versión más nueva o no se pueden actualizar, la app **no guarda nada** y muestra la pantalla «Protegimos tus datos», donde puedes descargar tus datos originales, importar un respaldo o empezar de cero.
+- Antes de cambiar cualquier cosa de lo guardado (actualizar el formato, quitar elementos inválidos, **corregir un valor existente**, como una nota fuera de rango, o descartar un campo que la app no conoce, en cualquier nivel de los datos) se guarda una copia del original, idéntica al texto guardado. Si esa copia no se puede guardar, no se cambia nada.
+- Las copias viven en el `localStorage` del navegador, una por motivo: `cuaderno-academico-copia-migracion`, `cuaderno-academico-copia-saneamiento` y `cuaderno-academico-copia-reemplazo` (antes de importar un respaldo o empezar de cero desde la pantalla de recuperación). **Cada motivo conserva únicamente la copia más reciente**: una segunda situación del mismo tipo reemplaza a la anterior. Un historial de copias y una pantalla para recuperarlas están previstos para una etapa futura.
+- Si el navegador no permite guardar (almacenamiento bloqueado, modo privado o sin espacio), la app muestra un aviso visible en la parte superior, con la opción de descargar un respaldo. El aviso solo desaparece cuando se comprueba que el guardado vuelve a funcionar.
+- Al importar un respaldo, se guarda antes una copia de tus datos actuales para poder volver atrás. Si esa copia nueva no se puede crear, **no se importa nada, tus datos quedan intactos y la copia anterior que ya existiera no se borra**. Si el cuaderno está vacío no hay nada que proteger: no se crea copia y tampoco se pisa la anterior.
 
 ## Estado del proyecto
 
