@@ -28,16 +28,20 @@ describe("arranque y datos guardados", () => {
     expect(screen.getAllByText("Cálculo Integral").length).toBeGreaterThan(0);
   });
 
-  it("con JSON dañado no falla y vuelve al ejemplo", async () => {
+  it("con JSON dañado no lo reemplaza por el ejemplo: entra en modo protegido y no toca lo guardado", async () => {
     localStorage.setItem(CLAVE, "{{{ no es json");
-    await abrirApp();
-    expect(screen.getAllByText("Cálculo Integral").length).toBeGreaterThan(0);
+    render(<App />);
+    await screen.findByRole("heading", { level: 2, name: "Protegimos tus datos" });
+    expect(screen.queryByText("Cálculo Integral")).toBeNull();
+    expect(localStorage.getItem(CLAVE)).toBe("{{{ no es json");
   });
 
-  it("con forma inesperada (materias no es lista) usa el ejemplo", async () => {
-    localStorage.setItem(CLAVE, JSON.stringify({ materias: "x", eventos: 5 }));
-    await abrirApp();
-    expect(screen.getAllByText("Cálculo Integral").length).toBeGreaterThan(0);
+  it("con forma inesperada (materias no es lista) también queda protegido, sin sobrescribir", async () => {
+    const crudo = JSON.stringify({ materias: "x", eventos: 5 });
+    localStorage.setItem(CLAVE, crudo);
+    render(<App />);
+    await screen.findByRole("heading", { level: 2, name: "Protegimos tus datos" });
+    expect(localStorage.getItem(CLAVE)).toBe(crudo);
   });
 
   it("una lista vacía guardada se respeta y muestra el estado vacío", async () => {
@@ -55,6 +59,446 @@ describe("arranque y datos guardados", () => {
     await abrirApp();
     // la nota 99 se recorta a 5.0 → acumulada 2.50 → para llegar a 3.0 necesitas 1.00 en el 50% restante
     expect(screen.getByText("1.00")).toBeTruthy();
+  });
+});
+
+describe("almacenamiento versionado y modo protegido", () => {
+  let descargas;
+  beforeEach(() => {
+    descargas = [];
+    window.URL.createObjectURL = (blob) => { descargas.push({ blob }); return "blob:prueba"; };
+    window.URL.revokeObjectURL = () => {};
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function () { descargas[descargas.length - 1].nombre = this.download; });
+  });
+  afterEach(() => { vi.restoreAllMocks(); delete window.URL.createObjectURL; delete window.URL.revokeObjectURL; });
+
+  const datosAntiguos = () => JSON.stringify({
+    materias: [{ id: "m1", nombre: "Química", notaMinima: 3, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 50, nota: 4 }] }],
+    eventos: [],
+  });
+  const abrirProtegida = async (crudo) => {
+    localStorage.setItem(CLAVE, crudo);
+    render(<App />);
+    await screen.findByRole("heading", { level: 2, name: "Protegimos tus datos" });
+  };
+
+  it("datos antiguos sin versión se conservan, se migran y se guardan con schemaVersion", async () => {
+    const original = datosAntiguos();
+    localStorage.setItem(CLAVE, original);
+    await abrirApp();
+    expect(screen.getAllByText("Química").length).toBeGreaterThan(0);
+    await waitFor(() => expect(guardado().schemaVersion).toBe(1));
+    expect(guardado().materias[0].nombre).toBe("Química");
+    // el original queda copiado, idéntico al de antes de migrar
+    expect(JSON.parse(localStorage.getItem("cuaderno-academico-copia-migracion")).crudo).toBe(original);
+  });
+
+  it("un cuaderno nuevo se guarda con schemaVersion", async () => {
+    await abrirApp();
+    await waitFor(() => expect(guardado().schemaVersion).toBe(1));
+  });
+
+  it("en modo protegido, moverse por la app no guarda nada", async () => {
+    await abrirProtegida("{{{ no es json");
+    nav("Notas");
+    nav("Calendario");
+    expect(localStorage.getItem(CLAVE)).toBe("{{{ no es json");
+  });
+
+  it("una versión más nueva se explica y no se modifica", async () => {
+    const crudo = JSON.stringify({ schemaVersion: 99, materias: [], eventos: [] });
+    await abrirProtegida(crudo);
+    expect(screen.getByText(/versión más nueva/)).toBeTruthy();
+    expect(localStorage.getItem(CLAVE)).toBe(crudo);
+  });
+
+  it("permite descargar los datos originales tal cual están guardados", async () => {
+    const crudo = "{{{ no es json";
+    await abrirProtegida(crudo);
+    fireEvent.click(boton(/Descargar mis datos originales/));
+    expect(descargas).toHaveLength(1);
+    expect(descargas[0].nombre).toMatch(/^cuaderno-datos-originales-\d{4}-\d{2}-\d{2}\.txt$/);
+    expect(await leerArchivoTexto(descargas[0].blob)).toBe(crudo);
+  });
+
+  const bytesDe = (blob) => new Promise((ok, fallo) => {
+    const l = new FileReader();
+    l.onload = () => ok(Array.from(new Uint8Array(l.result)));
+    l.onerror = fallo;
+    l.readAsArrayBuffer(blob);
+  });
+
+  it("la descarga de datos originales es idéntica byte a byte (BOM, saltos de Windows, emojis, nulos)", async () => {
+    const crudo = "\uFEFF{\"materias\": [{\"nombre\": \"Ñandú 😀\"}\r\n\u0000 {{{";
+    await abrirProtegida(crudo);
+    fireEvent.click(boton(/Descargar mis datos originales/));
+    expect(await bytesDe(descargas[0].blob)).toEqual(Array.from(new TextEncoder().encode(crudo)));
+  });
+
+  it("si el original tiene caracteres inválidos, se descarga escapado y se recupera exacto con JSON.parse", async () => {
+    const crudo = "{{{ roto \ud83d fin";
+    await abrirProtegida(crudo);
+    fireEvent.click(boton(/Descargar mis datos originales/));
+    expect(descargas[0].nombre).toMatch(/-escapado\.txt$/);
+    expect(JSON.parse(await leerArchivoTexto(descargas[0].blob))).toBe(crudo);
+    expect(screen.getByRole("status").textContent).toMatch(/códigos de escape/);
+  });
+
+  it("tras esperar, un JSON cortado sigue exactamente igual (ningún guardado tardío lo pisa)", async () => {
+    const crudo = datosAntiguos().slice(0, 60);
+    await abrirProtegida(crudo);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(localStorage.getItem(CLAVE)).toBe(crudo);
+  });
+
+  it("con el almacenamiento realmente lleno: no migra, no reemplaza, no pierde nada y se recupera al liberar espacio", async () => {
+    const original = datosAntiguos();
+    localStorage.setItem(CLAVE, original);
+    let total = 0;
+    for (let paso = 1_000_000; paso >= 1;) {
+      try { localStorage.setItem("relleno", "x".repeat(total + paso)); total += paso; } catch { paso = Math.floor(paso / 10); }
+    }
+    render(<App />);
+    await screen.findByRole("heading", { level: 2, name: "Protegimos tus datos" });
+    expect(screen.getByText(/No pude guardar una copia de seguridad/)).toBeTruthy();
+    expect(localStorage.getItem(CLAVE)).toBe(original);
+
+    // importar un respaldo tampoco debe reemplazar nada si no cabe la copia
+    const respaldo = { aplicacion: "cuaderno-academico", version: 1, exportadoEn: new Date().toISOString(), materias: [{ id: "r1", nombre: "Biología", notaMinima: 3, evaluaciones: [] }], eventos: [] };
+    fireEvent.change(screen.getByLabelText("Archivo de respaldo"), { target: { files: [new File([JSON.stringify(respaldo)], "r.json", { type: "application/json" })] } });
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Importar respaldo" })).getByRole("button", { name: "Importar" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/no cambié nada/);
+    expect(localStorage.getItem(CLAVE)).toBe(original);
+
+    // los datos originales se pueden descargar aun con el almacenamiento lleno
+    fireEvent.click(boton(/Descargar mis datos originales/));
+    expect(await leerArchivoTexto(descargas[0].blob)).toBe(original);
+
+    // al liberar espacio, «Reintentar» migra con copia y todo vuelve a la normalidad
+    localStorage.removeItem("relleno");
+    fireEvent.click(boton(/Reintentar/));
+    await screen.findByRole("heading", { level: 2, name: /^(Buenos días|Buenas tardes|Buenas noches)$/ });
+    expect(screen.getAllByText("Química").length).toBeGreaterThan(0);
+    expect(JSON.parse(localStorage.getItem("cuaderno-academico-copia-migracion")).crudo).toBe(original);
+  });
+
+  it("«Reintentar» avisa si sigue sin poder leerse y no toca nada", async () => {
+    await abrirProtegida("{{{ no es json");
+    fireEvent.click(boton(/Reintentar/));
+    expect(screen.getByRole("alert").textContent).toMatch(/Sigue sin poder leerse/);
+    expect(localStorage.getItem(CLAVE)).toBe("{{{ no es json");
+  });
+
+  it("«Reintentar» recupera la app si el problema ya no existe", async () => {
+    await abrirProtegida("{{{ no es json");
+    localStorage.setItem(CLAVE, datosAntiguos());
+    fireEvent.click(boton(/Reintentar/));
+    await screen.findByRole("heading", { level: 2, name: /^(Buenos días|Buenas tardes|Buenas noches)$/ });
+    expect(screen.getAllByText("Química").length).toBeGreaterThan(0);
+  });
+
+  it("«Empezar de cero» pide confirmar y antes guarda copia del original", async () => {
+    await abrirProtegida("{{{ no es json");
+    fireEvent.click(boton(/^Empezar de cero$/));
+    expect(localStorage.getItem(CLAVE)).toBe("{{{ no es json"); // un solo toque no cambia nada
+    fireEvent.click(boton(/Toca otra vez para empezar de cero/));
+    await screen.findByRole("heading", { level: 2, name: /^(Buenos días|Buenas tardes|Buenas noches)$/ });
+    expect(screen.getByText("Aún no has creado ninguna materia.")).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("cuaderno-academico-copia-reemplazo")).crudo).toBe("{{{ no es json");
+    await waitFor(() => expect(guardado()).toMatchObject({ schemaVersion: 1, materias: [], eventos: [] }));
+  });
+
+  it("si no se puede guardar la copia, «Empezar de cero» no borra nada", async () => {
+    await abrirProtegida("{{{ no es json");
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (k, v) {
+      if (k.includes("copia")) throw new Error("lleno");
+      return setItem.call(this, k, v);
+    });
+    fireEvent.click(boton(/^Empezar de cero$/));
+    fireEvent.click(boton(/Toca otra vez/));
+    expect(screen.getByRole("alert").textContent).toMatch(/no cambié nada/);
+    expect(localStorage.getItem(CLAVE)).toBe("{{{ no es json");
+    expect(screen.getByRole("heading", { level: 2, name: "Protegimos tus datos" })).toBeTruthy();
+  });
+
+  it("importar un respaldo desde la pantalla de recuperación guarda copia y restaura", async () => {
+    await abrirProtegida("{{{ no es json");
+    const respaldo = {
+      aplicacion: "cuaderno-academico", version: 1, exportadoEn: new Date().toISOString(),
+      materias: [{ id: "r1", nombre: "Biología", notaMinima: 3, evaluaciones: [] }], eventos: [],
+    };
+    const f = new File([JSON.stringify(respaldo)], "respaldo.json", { type: "application/json" });
+    fireEvent.change(screen.getByLabelText("Archivo de respaldo"), { target: { files: [f] } });
+    const dialogo = await screen.findByRole("dialog", { name: "Importar respaldo" });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Importar" }));
+    await screen.findByRole("heading", { level: 2, name: /^(Buenos días|Buenas tardes|Buenas noches)$/ });
+    expect(screen.getAllByText("Biología").length).toBeGreaterThan(0);
+    expect(JSON.parse(localStorage.getItem("cuaderno-academico-copia-reemplazo")).crudo).toBe("{{{ no es json");
+    await waitFor(() => expect(guardado().materias[0].nombre).toBe("Biología"));
+  });
+});
+
+describe("avisos de almacenamiento y datos corregidos", () => {
+  let descargas;
+  beforeEach(() => {
+    descargas = [];
+    window.URL.createObjectURL = (blob) => { descargas.push({ blob }); return "blob:prueba"; };
+    window.URL.revokeObjectURL = () => {};
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function () { descargas[descargas.length - 1].nombre = this.download; });
+  });
+  afterEach(() => { vi.restoreAllMocks(); delete window.URL.createObjectURL; delete window.URL.revokeObjectURL; });
+
+  // Lo que hace un navegador con el almacenamiento bloqueado: ACCEDER a localStorage lanza un error.
+  async function conAlmacenamientoBloqueado(prueba) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw new DOMException("denied", "SecurityError"); } });
+    try { await prueba(); } finally { Object.defineProperty(globalThis, "localStorage", original); }
+  }
+  // Hace que guardar en la clave principal falle (como con el disco lleno), dejando pasar el resto.
+  function llenarClavePrincipal() {
+    const original = Storage.prototype.setItem;
+    return vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (k, v) {
+      if (k === CLAVE) throw new DOMException("quota", "QuotaExceededError");
+      return original.call(this, k, v);
+    });
+  }
+  const crearMateria = (nombre) => {
+    nav("Notas");
+    fireEvent.click(boton(/Nueva materia/));
+    fireEvent.change(screen.getByPlaceholderText(/Nombre de la materia/), { target: { value: nombre } });
+    fireEvent.click(screen.getByRole("button", { name: "Crear" }));
+  };
+  const datosGuardados = (extra = {}) => JSON.stringify({
+    schemaVersion: 1,
+    materias: [{ id: "m1", nombre: "Química", notaMinima: 3, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 50, nota: 4 }] }],
+    eventos: [],
+    ...extra,
+  });
+
+  /* ---------- almacenamiento inaccesible ---------- */
+  it("con el almacenamiento bloqueado la app NO se rompe: avisa con claridad y no muestra datos de ejemplo", async () => {
+    await conAlmacenamientoBloqueado(async () => {
+      render(<App />);
+      await screen.findByRole("heading", { level: 2, name: /^(Buenos días|Buenas tardes|Buenas noches)$/ });
+      const aviso = screen.getByRole("alert");
+      expect(aviso.textContent).toMatch(/Este navegador no permite guardar tus datos/);
+      expect(aviso.textContent).toMatch(/no se conservará/);
+      expect(screen.queryByText("Cálculo Integral")).toBeNull();
+      expect(within(aviso).getByRole("button", { name: /Descargar respaldo ahora/ }).disabled).toBe(true); // aún no hay nada que descargar
+      expect(within(aviso).getByRole("button", { name: /Recargar la página/ })).toBeTruthy();
+    });
+  });
+
+  it("con el almacenamiento bloqueado se puede seguir trabajando y descargar un respaldo; el aviso no desaparece", async () => {
+    await conAlmacenamientoBloqueado(async () => {
+      render(<App />);
+      await screen.findByRole("heading", { level: 2, name: /^(Buenos días|Buenas tardes|Buenas noches)$/ });
+      crearMateria("Física");
+      await screen.findByRole("heading", { name: "Física" });
+      const aviso = screen.getByRole("alert");
+      expect(aviso.textContent).toMatch(/Este navegador no permite guardar/);
+      const descargar = within(aviso).getByRole("button", { name: /Descargar respaldo ahora/ });
+      expect(descargar.disabled).toBe(false);
+      fireEvent.click(descargar);
+      expect(descargas[0].nombre).toMatch(/^cuaderno-respaldo-\d{4}-\d{2}-\d{2}\.json$/);
+      expect(JSON.parse(await leerArchivoTexto(descargas[0].blob)).materias.map((m) => m.nombre)).toEqual(["Física"]);
+    });
+  });
+
+  /* ---------- almacenamiento lleno durante el uso normal ---------- */
+  it("si el guardado falla en el uso normal, el aviso es visible, persiste mientras falle y lo anterior queda intacto", async () => {
+    localStorage.setItem(CLAVE, datosGuardados());
+    await abrirApp();
+    expect(screen.queryByRole("alert")).toBeNull(); // todo normal: sin avisos
+    const antes = localStorage.getItem(CLAVE);
+
+    const espia = llenarClavePrincipal();
+    crearMateria("Física");
+    const aviso = await screen.findByRole("alert");
+    expect(aviso.textContent).toMatch(/Tus últimos cambios podrían no estar guardados/);
+    expect(aviso.textContent).toMatch(/Descarga un respaldo/);
+    expect(aviso.textContent).toMatch(/libera espacio/);
+    expect(localStorage.getItem(CLAVE)).toBe(antes); // lo guardado antes sigue intacto
+
+    // reintentar mientras sigue fallando NO quita el aviso
+    fireEvent.click(within(aviso).getByRole("button", { name: /Reintentar guardado/ }));
+    expect(screen.getByRole("alert").textContent).toMatch(/podrían no estar guardados/);
+    // seguir trabajando tampoco lo quita
+    fireEvent.click(boton(/Agregar evaluación/));
+    expect(screen.getByRole("alert")).toBeTruthy();
+
+    // al liberar espacio, solo desaparece cuando el guardado se comprueba
+    espia.mockRestore();
+    expect(screen.getByRole("alert")).toBeTruthy(); // liberar espacio no basta: falta comprobarlo
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: /Reintentar guardado/ }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toMatch(/El guardado volvió a funcionar/);
+    expect(guardado().materias.map((m) => m.nombre)).toEqual(["Química", "Física"]);
+    expect(guardado().materias[1].evaluaciones).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar/ }));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("si el guardado falla, al volver a la pestaña se reintenta solo", async () => {
+    localStorage.setItem(CLAVE, datosGuardados());
+    await abrirApp();
+    const espia = llenarClavePrincipal();
+    crearMateria("Física");
+    await screen.findByRole("alert");
+    espia.mockRestore();
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(guardado().materias.map((m) => m.nombre)).toContain("Física");
+  });
+
+  it("con la cuota REAL llena: avisa, no pierde lo anterior y se recupera al liberar espacio", async () => {
+    localStorage.setItem(CLAVE, datosGuardados());
+    const antes = localStorage.getItem(CLAVE);
+    let total = 0;
+    for (let paso = 1_000_000; paso >= 1;) {
+      try { localStorage.setItem("relleno", "x".repeat(total + paso)); total += paso; } catch { paso = Math.floor(paso / 10); }
+    }
+    await abrirApp(); // al abrir, guardar lo mismo cabe: sin avisos
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    crearMateria("Una materia con nombre bastante más largo que el espacio que queda");
+    const aviso = await screen.findByRole("alert");
+    expect(aviso.textContent).toMatch(/podrían no estar guardados/);
+    expect(localStorage.getItem(CLAVE)).toBe(antes);
+
+    localStorage.removeItem("relleno"); // el estudiante libera espacio
+    fireEvent.click(within(aviso).getByRole("button", { name: /Reintentar guardado/ }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(guardado().materias).toHaveLength(2);
+  });
+
+  /* ---------- datos que se corrigen al abrir ---------- */
+  it("una nota fuera de rango se corrige solo DESPUÉS de guardar copia del original, y se avisa", async () => {
+    const original = datosGuardados({ materias: [{ id: "m1", nombre: "Química", notaMinima: 3, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 50, nota: 99 }] }] });
+    localStorage.setItem(CLAVE, original);
+    await abrirApp();
+    const aviso = screen.getByText(/Corregí datos que no eran válidos/).closest('[role="status"]');
+    expect(aviso).toBeTruthy();
+    expect(aviso.textContent).toMatch(/Cambié 1 valor/);
+    expect(aviso.textContent).toMatch(/guardé una copia del original/);
+    expect(JSON.parse(localStorage.getItem("cuaderno-academico-copia-saneamiento")).crudo).toBe(original);
+    await waitFor(() => expect(guardado().materias[0].evaluaciones[0].nota).toBe(5));
+    fireEvent.click(within(aviso).getByRole("button", { name: /Entendido/ }));
+    expect(screen.queryByText(/Corregí datos que no eran válidos/)).toBeNull();
+  });
+
+  it("datos sanos o con campos que solo se completan NO generan aviso ni copia", async () => {
+    localStorage.setItem(CLAVE, JSON.stringify({ materias: [{ nombre: "Sin id", evaluaciones: [{ nombre: "A", porcentaje: 100 }] }], eventos: [{ titulo: "Viejo", fecha: "2026-12-20" }] }));
+    await abrirApp();
+    expect(screen.queryByText(/Corregí datos/)).toBeNull();
+    expect(localStorage.getItem("cuaderno-academico-copia-saneamiento")).toBeNull();
+  });
+
+  it("si no se puede guardar la copia antes de corregir, modo protegido y el original queda intacto (con el 99)", async () => {
+    const original = datosGuardados({ materias: [{ id: "m1", nombre: "Química", notaMinima: 3, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 50, nota: 99 }] }] });
+    localStorage.setItem(CLAVE, original);
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (k, v) {
+      if (k.includes("copia")) throw new DOMException("quota", "QuotaExceededError");
+      return setItem.call(this, k, v);
+    });
+    render(<App />);
+    await screen.findByRole("heading", { level: 2, name: "Protegimos tus datos" });
+    expect(screen.getByText(/No pude guardar una copia de seguridad/)).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 60));
+    expect(localStorage.getItem(CLAVE)).toBe(original);
+    expect(original).toContain('"nota":99');
+  });
+
+  /* ---------- importar sin poder proteger lo actual ---------- */
+  it("no importa si no se puede guardar una copia de los datos actuales", async () => {
+    localStorage.setItem(CLAVE, datosGuardados());
+    await abrirApp();
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (k, v) {
+      if (k === "cuaderno-academico-anterior") throw new DOMException("quota", "QuotaExceededError");
+      return setItem.call(this, k, v);
+    });
+    const respaldo = { aplicacion: "cuaderno-academico", version: 1, exportadoEn: new Date().toISOString(), materias: [{ id: "n", nombre: "Biología", notaMinima: 3, evaluaciones: [] }], eventos: [] };
+    const entrada = screen.getByLabelText(/Importar|Archivo de respaldo/);
+    fireEvent.change(entrada, { target: { files: [new File([JSON.stringify(respaldo)], "r.json", { type: "application/json" })] } });
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Importar respaldo" })).getByRole("button", { name: "Reemplazar mis datos" }));
+    expect((await screen.findAllByRole("alert")).map((a) => a.textContent).join(" ")).toMatch(/no importé nada/);
+    expect(guardado().materias.map((m) => m.nombre)).toEqual(["Química"]);
+    expect(screen.queryByText("Biología")).toBeNull();
+  });
+
+  /* ---------- la copia anterior nunca se pierde ---------- */
+  const anteriorGuardada = JSON.stringify({ guardadoEn: "2026-12-06T15:00:00.000Z", materias: [{ id: "x", nombre: "Materia de la copia vieja", notaMinima: 3, evaluaciones: [] }], eventos: [] });
+  const respaldoDe = (nombre) => ({ aplicacion: "cuaderno-academico", version: 1, exportadoEn: new Date().toISOString(), materias: [{ id: "n", nombre, notaMinima: 3, evaluaciones: [] }], eventos: [] });
+  const elegirRespaldo = (contenido) => fireEvent.change(screen.getByLabelText("Archivo de respaldo"), { target: { files: [new File([JSON.stringify(contenido)], "r.json", { type: "application/json" })] } });
+
+  it("si falla la copia nueva: no importa, no borra la copia anterior (ni lo intenta) y lo informa", async () => {
+    localStorage.setItem(CLAVE, datosGuardados());
+    localStorage.setItem("cuaderno-academico-anterior", anteriorGuardada);
+    await abrirApp();
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (k, v) {
+      if (k === "cuaderno-academico-anterior") throw new DOMException("quota", "QuotaExceededError");
+      return setItem.call(this, k, v);
+    });
+    const borrado = vi.spyOn(Storage.prototype, "removeItem");
+    elegirRespaldo(respaldoDe("Biología"));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Importar respaldo" })).getByRole("button", { name: "Reemplazar mis datos" }));
+
+    const aviso = (await screen.findAllByRole("alert")).map((a) => a.textContent).join(" ");
+    expect(aviso).toMatch(/No fue posible crear una copia nueva/);
+    expect(aviso).toMatch(/no importé nada/);
+    expect(aviso).toMatch(/tus datos siguen intactos/);
+    expect(aviso).toMatch(/La copia anterior que ya tenías se conserva/);
+    expect(localStorage.getItem("cuaderno-academico-anterior")).toBe(anteriorGuardada); // idéntica, byte a byte
+    expect(borrado.mock.calls.filter(([k]) => k === "cuaderno-academico-anterior")).toEqual([]); // ni siquiera se intentó borrar
+    expect(guardado().materias.map((m) => m.nombre)).toEqual(["Química"]); // datos actuales intactos
+    expect(screen.queryByText("Biología")).toBeNull();
+    // y la copia anterior sigue disponible para volver a ella
+    expect(screen.getByText(/Antes de importar tenías 1 materia y 0 eventos \(copia del \d+ de diciembre\)/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Volver a esos datos/ })).toBeTruthy();
+  });
+
+  it("si falla la copia nueva y no había copia anterior, tampoco importa y no menciona una copia que no existe", async () => {
+    localStorage.setItem(CLAVE, datosGuardados());
+    await abrirApp();
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (k, v) {
+      if (k === "cuaderno-academico-anterior") throw new DOMException("quota", "QuotaExceededError");
+      return setItem.call(this, k, v);
+    });
+    elegirRespaldo(respaldoDe("Biología"));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Importar respaldo" })).getByRole("button", { name: "Reemplazar mis datos" }));
+    const aviso = (await screen.findAllByRole("alert")).map((a) => a.textContent).join(" ");
+    expect(aviso).toMatch(/no importé nada/);
+    expect(aviso).not.toMatch(/copia anterior que ya tenías/);
+    expect(localStorage.getItem("cuaderno-academico-anterior")).toBeNull();
+    expect(guardado().materias.map((m) => m.nombre)).toEqual(["Química"]);
+  });
+
+  it("importar a un cuaderno vacío no pisa la copia anterior con una copia vacía", async () => {
+    localStorage.setItem(CLAVE, JSON.stringify({ schemaVersion: 1, materias: [], eventos: [] }));
+    localStorage.setItem("cuaderno-academico-anterior", anteriorGuardada);
+    await abrirApp();
+    elegirRespaldo(respaldoDe("Biología"));
+    fireEvent.click(await screen.findByRole("button", { name: "Importar" }));
+    await waitFor(() => expect(guardado().materias[0].nombre).toBe("Biología"));
+    expect(localStorage.getItem("cuaderno-academico-anterior")).toBe(anteriorGuardada); // intacta
+    expect(screen.getByText(/Antes de importar tenías 1 materia y 0 eventos \(copia del \d+ de diciembre\)/)).toBeTruthy(); // y se ve de cuándo es
+  });
+
+  it("al importar con datos y poder copiar, la copia nueva sustituye a la anterior (una por motivo)", async () => {
+    localStorage.setItem(CLAVE, datosGuardados());
+    localStorage.setItem("cuaderno-academico-anterior", anteriorGuardada);
+    await abrirApp();
+    elegirRespaldo(respaldoDe("Biología"));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Importar respaldo" })).getByRole("button", { name: "Reemplazar mis datos" }));
+    await waitFor(() => expect(guardado().materias[0].nombre).toBe("Biología"));
+    const copia = JSON.parse(localStorage.getItem("cuaderno-academico-anterior"));
+    expect(copia.materias.map((m) => m.nombre)).toEqual(["Química"]);
   });
 });
 
