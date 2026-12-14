@@ -19,7 +19,7 @@ export function NotasModule({ materias, setMaterias, focoInicial, accionInicial 
 
   const crearMateria = () => {
     if (!nuevoNombre.trim()) return;
-    const nueva = { id: uid(), nombre: nuevoNombre.trim(), notaMinima: 3.0, evaluaciones: [] };
+    const nueva = { id: uid(), nombre: nuevoNombre.trim(), notaMinima: null, evaluaciones: [] };
     setMaterias([...materias, nueva]);
     setNuevoNombre("");
     setCreando(false);

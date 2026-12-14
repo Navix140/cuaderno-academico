@@ -4,8 +4,9 @@ import { uid } from "../../lib/datos.js";
 import { calcularMateria } from "../../lib/calculos.js";
 import { llevarACampo } from "../../lib/enfoque.js";
 import { notaInicialSimulador } from "../../lib/materiaVista.js";
+import { useConfiguracion } from "../../lib/useConfiguracion.js";
 import { C, SUPERFICIE } from "../../tema.js";
-import { BotonSecundario, Campo, EstadoPill, Fab } from "../ui.jsx";
+import { BotonSecundario, EstadoPill, Fab } from "../ui.jsx";
 import { EvaluacionRow } from "./EvaluacionRow.jsx";
 import { CampoNotaMinima } from "./CampoNotaMinima.jsx";
 import { PanelEstado } from "./PanelEstado.jsx";
@@ -15,8 +16,9 @@ import { BarraEvaluaciones } from "./BarraEvaluaciones.jsx";
    NOTAS — detalle de materia
    ============================================================ */
 export function MateriaDetalle({ materia, onUpdate, onBack }) {
-  const calc = calcularMateria(materia);
-  const [simNota, setSimNota] = useState(() => notaInicialSimulador(calc, materia.notaMinima));
+  const { escala, fmt } = useConfiguracion();
+  const calc = calcularMateria(materia, escala);
+  const [simNota, setSimNota] = useState(() => notaInicialSimulador(calc, calc.notaMinima, escala));
 
   const setEvaluaciones = (nuevas) => onUpdate({ ...materia, evaluaciones: nuevas });
 
@@ -47,9 +49,10 @@ export function MateriaDetalle({ materia, onUpdate, onBack }) {
           <div className="mt-2"><EstadoPill estadoKey={calc.estadoKey} /></div>
         </div>
         <div className="flex items-end gap-3">
-          <Campo label="Nota mínima para aprobar">
-            <CampoNotaMinima valor={materia.notaMinima} onCommit={(v) => onUpdate({ ...materia, notaMinima: v })} />
-          </Campo>
+          <div>
+            <label htmlFor="nota-minima" style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="block text-xs font-medium mb-1">Nota mínima para aprobar</label>
+            <CampoNotaMinima id="nota-minima" valor={materia.notaMinima} onCommit={(v) => onUpdate({ ...materia, notaMinima: v })} />
+          </div>
         </div>
       </div>
 
@@ -61,10 +64,10 @@ export function MateriaDetalle({ materia, onUpdate, onBack }) {
 
         {/* Resumen */}
         <div style={SUPERFICIE} className="rounded-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <Resumen label="Nota acumulada" valor={calc.notaAcumulada.toFixed(2)} />
+          <Resumen label="Nota acumulada" valor={fmt.calculo(calc.notaAcumulada)} />
           <Resumen label="Evaluado" valor={`${calc.porcentajeEvaluado.toFixed(0)}%`} />
           <Resumen label="Pendiente" valor={`${calc.porcentajePendiente.toFixed(0)}%`} />
-          <Resumen label="Máximo posible" valor={calc.notaMaxima.toFixed(2)} />
+          <Resumen label="Máximo posible" valor={fmt.calculo(calc.notaMaxima)} />
         </div>
         {calc.distribucionMsg && (
           <p style={{ color: calc.distribucionOk ? C.green : C.highlightText, fontFamily: "Inter, sans-serif" }} className="text-sm -mt-3">

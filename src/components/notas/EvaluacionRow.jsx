@@ -1,6 +1,8 @@
 import { useConfirmar } from "../../lib/useConfirmar.js";
 import { Trash2 } from "lucide-react";
-import { NOTA_MAX, limitar } from "../../lib/datos.js";
+import { limitar } from "../../lib/datos.js";
+import { comoNota, estaEnEscala } from "../../lib/escala.js";
+import { useConfiguracion } from "../../lib/useConfiguracion.js";
 import { C } from "../../tema.js";
 import { inputStyle } from "../ui.jsx";
 
@@ -9,6 +11,11 @@ import { inputStyle } from "../ui.jsx";
    ============================================================ */
 export function EvaluacionRow({ ev, onChange, onDelete }) {
   const [armado, setArmado] = useConfirmar(); // doble clic para eliminar
+  const { escala, fmt } = useConfiguracion();
+  // Una nota que no cabe en la escala se conserva tal cual y se señala: nunca se recorta al escribir.
+  const nota = comoNota(ev.nota);
+  const fuera = Number.isFinite(nota) && !estaEnEscala(nota, escala);
+  const avisoId = `eval-${ev.id}-aviso`;
   const etiqueta = { color: C.inkSoft, fontFamily: "Inter, sans-serif" };
   return (
     <div data-fila id={`eval-${ev.id}`} style={{ borderBottom: `1px solid ${C.ruleSoft}` }} className="grid grid-cols-12 gap-x-2 gap-y-2 py-3 items-end sm:items-center">
@@ -38,13 +45,15 @@ export function EvaluacionRow({ ev, onChange, onDelete }) {
       <div className="col-span-5 sm:col-span-3">
         <span style={etiqueta} className="sm:hidden block text-xs font-medium mb-1" aria-hidden="true">Nota</span>
         <input
-          style={inputStyle}
-          type="number" min={0} max={5} step={0.1}
+          style={fuera ? { ...inputStyle, border: `1px solid ${C.red}` } : inputStyle}
+          type="number" min={escala.min} max={escala.max} step={10 ** -escala.decimales}
           className="w-full rounded-control px-2 py-1.5 text-sm tabular-nums tactil:min-h-[44px]"
           id={`eval-${ev.id}-nota`}
           aria-label="Nota de la evaluación"
+          aria-invalid={fuera || undefined}
+          aria-describedby={fuera ? avisoId : undefined}
           value={ev.nota}
-          onChange={(e) => onChange({ ...ev, nota: e.target.value === "" ? "" : limitar(Number(e.target.value), 0, NOTA_MAX) })}
+          onChange={(e) => onChange({ ...ev, nota: e.target.value === "" ? "" : Number(e.target.value) })}
           placeholder="—"
         />
       </div>
@@ -57,6 +66,11 @@ export function EvaluacionRow({ ev, onChange, onDelete }) {
       >
         <Trash2 size={16} />
       </button>
+      {fuera && (
+        <p id={avisoId} style={{ color: C.red, fontFamily: "Inter, sans-serif" }} className="col-span-12 text-xs -mt-1">
+          Esta nota no cabe en la escala {fmt.rango}, así que no cuenta en el cálculo. No la cambié: corrígela cuando quieras.
+        </p>
+      )}
     </div>
   );
 }

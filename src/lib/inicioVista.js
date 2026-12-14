@@ -73,18 +73,19 @@ export function cuandoRelativo(iso, hoy) {
 }
 
 // Lo que más atención necesita primero; las materias sin evaluaciones, al final.
-export const ORDEN_ESTADO = { imposible: 0, riesgo: 1, mejorar: 2, bien: 3, aprobada: 4, sin_datos: 5 };
+export const ORDEN_ESTADO = { revisar: -1, imposible: 0, riesgo: 1, mejorar: 2, bien: 3, aprobada: 4, sin_datos: 5 };
 
-export function ordenarPorAtencion(materias) {
+export function ordenarPorAtencion(materias, escala) {
   return materias
-    .map((m) => ({ ...m, calc: calcularMateria(m) }))
+    .map((m) => ({ ...m, calc: calcularMateria(m, escala) }))
     .sort((a, b) => ORDEN_ESTADO[a.calc.estadoKey] - ORDEN_ESTADO[b.calc.estadoKey]);
 }
 
 // Dato destacado de cada materia en la lista: etiqueta + valor.
-export function datoDestacado(calc) {
-  if (calc.notaNecesaria !== null) return { etiqueta: "Necesitas", valor: calc.notaNecesaria.toFixed(2) };
-  if (calc.estadoKey === "imposible") return { etiqueta: "Máximo", valor: calc.notaMaxima.toFixed(2) };
+export function datoDestacado(calc, fmt) {
+  if (calc.estadoKey === "revisar") return { etiqueta: "Por revisar", valor: String(calc.fueraDeEscala.length + (calc.minimaFueraDeEscala ? 1 : 0)) };
+  if (calc.notaNecesaria !== null) return { etiqueta: "Necesitas", valor: fmt.necesaria(calc.notaNecesaria) };
+  if (calc.estadoKey === "imposible") return { etiqueta: "Máximo", valor: fmt.calculo(calc.notaMaxima) };
   if (calc.estadoKey === "sin_datos") return { etiqueta: "Sin notas", valor: "—" };
-  return { etiqueta: "Acumulada", valor: calc.notaAcumulada.toFixed(2) };
+  return { etiqueta: "Acumulada", valor: fmt.calculo(calc.notaAcumulada) };
 }

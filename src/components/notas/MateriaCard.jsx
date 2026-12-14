@@ -1,6 +1,7 @@
 import { Trash2 } from "lucide-react";
 import { calcularMateria } from "../../lib/calculos.js";
 import { useConfirmar } from "../../lib/useConfirmar.js";
+import { useConfiguracion } from "../../lib/useConfiguracion.js";
 import { C, SUPERFICIE } from "../../tema.js";
 import { BarraProgreso, EstadoPill } from "../ui.jsx";
 
@@ -8,7 +9,8 @@ import { BarraProgreso, EstadoPill } from "../ui.jsx";
    NOTAS — tarjeta de materia
    ============================================================ */
 export function MateriaCard({ materia, onOpen, onDelete }) {
-  const calc = calcularMateria(materia);
+  const { escala, fmt } = useConfiguracion();
+  const calc = calcularMateria(materia, escala);
   const [confirmar, setConfirmar] = useConfirmar();
   return (
     <div
@@ -43,13 +45,13 @@ export function MateriaCard({ materia, onOpen, onDelete }) {
       <div>
         <div style={{ fontFamily: "Inter, sans-serif", color: C.inkSoft }} className="flex justify-between text-xs mb-1">
           <span>Evaluado {calc.porcentajeEvaluado.toFixed(0)}%</span>
-          <span className="tabular-nums">Acumulada: {calc.notaAcumulada.toFixed(2)}</span>
+          <span className="tabular-nums">Acumulada: {fmt.calculo(calc.notaAcumulada)}</span>
         </div>
         <BarraProgreso evaluado={calc.porcentajeEvaluado} />
       </div>
       {calc.notaNecesaria !== null && (
         <p style={{ fontFamily: "Inter, sans-serif", color: C.inkSoft }} className="text-xs">
-          Necesitas aprox. <span className="tabular-nums font-medium" style={{ color: C.ink }}>{calc.notaNecesaria.toFixed(2)}</span> en el {calc.porcentajePendiente.toFixed(0)}% restante.
+          Necesitas aprox. <span className="tabular-nums font-medium" style={{ color: C.ink }}>{fmt.necesaria(calc.notaNecesaria)}</span> en el {calc.porcentajePendiente.toFixed(0)}% restante.
         </p>
       )}
       {confirmar && (

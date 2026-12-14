@@ -15,11 +15,18 @@
 //  Hay una clave por motivo ("migracion", "saneamiento", "reemplazo"). CADA MOTIVO CONSERVA
 //  ÚNICAMENTE LA COPIA MÁS RECIENTE: una segunda situación del mismo tipo reemplaza a la anterior.
 //  Un historial de copias y una pantalla para recuperarlas quedan para la Etapa 7.
-import { SEED_MATERIAS, analizarEventos, analizarMaterias } from "./datos.js";
+import { SEED_MATERIAS, analizarConfiguracion, analizarEventos, analizarMaterias } from "./datos.js";
+import {
+  CONFIGURACION_PREDETERMINADA, ESCALA_CLASICA_0_5, ESCALA_PREDETERMINADA, FORMATO_PREDETERMINADO, analizarCompatibilidad, comoNota,
+} from "./escala.js";
 
 export const CLAVE_DATOS = "cuaderno-academico";
 // Versión 0 = datos antiguos sin `schemaVersion` ({ materias, eventos }).
-export const SCHEMA_ACTUAL = 1;
+// Versión 1 = con `schemaVersion`. Versión 2 = con `configuracion` (escala y formato de las notas).
+export const SCHEMA_ACTUAL = 2;
+
+// Una configuración nueva y sin compartir objetos (la constante está congelada).
+export const configuracionNueva = () => ({ escala: { ...CONFIGURACION_PREDETERMINADA.escala }, formato: { ...CONFIGURACION_PREDETERMINADA.formato } });
 
 export const MOTIVOS_COPIA = ["migracion", "saneamiento", "reemplazo"];
 export const claveCopia = (motivo) => `${CLAVE_DATOS}-copia-${motivo}`;
@@ -34,12 +41,39 @@ export function obtenerAlmacen() {
   }
 }
 
+// Versión 1 → 2: aparece la configuración de la escala.
+//  - Si ninguna nota ni nota mínima de materia queda fuera de la escala predeterminada (1.0–5.0), el
+//    cuaderno pasa a ella.
+//  - Si alguna no cabe (típicamente un 0.0), se CONSERVA la escala de siempre (0.0–5.0): no se toca
+//    ninguna nota ni se decide nada por la persona.
+//  - La nota mínima de cada materia que coincide con la general (3.0) pasa a «usa la general»
+//    (null); las que tienen otro valor lo conservan.
+export function migrarAEscala(datos) {
+  // Un archivo de la versión 1 no produce `configuracion`: si la trae, algo ajeno lo tocó. Reemplazarla
+  // en silencio perdería información, así que la migración se niega y los datos quedan protegidos.
+  if (datos.configuracion !== undefined) throw new Error("Datos de la versión 1 con un campo «configuracion» inesperado");
+  const materias = Array.isArray(datos.materias) ? datos.materias : null;
+  const escala = analizarCompatibilidad(materias, ESCALA_PREDETERMINADA).ok ? ESCALA_PREDETERMINADA : ESCALA_CLASICA_0_5;
+  const nuevas = materias === null
+    ? datos.materias
+    : materias.map((m) => (m && typeof m === "object" && comoNota(m.notaMinima) === escala.aprobacion ? { ...m, notaMinima: null } : m));
+  return {
+    ...datos,
+    schemaVersion: 2,
+    configuracion: { escala: { ...escala }, formato: { ...FORMATO_PREDETERMINADO } },
+    materias: nuevas,
+  };
+}
+
 // MIGRACIONES[n] convierte los datos de la versión n a la n+1 (sin tocar el original).
 export const MIGRACIONES = {
   0: (datos) => ({ ...datos, schemaVersion: 1 }),
+  1: migrarAEscala,
 };
 
-export const serializar = ({ materias, eventos }) => JSON.stringify({ schemaVersion: SCHEMA_ACTUAL, materias, eventos });
+// Lo que se guarda. Sin configuración no se guarda nada (ver guardarDatos): una escala por
+// defecto escrita por descuido cambiaría el significado de todas las notas.
+export const serializar = ({ materias, eventos, configuracion }) => JSON.stringify({ schemaVersion: SCHEMA_ACTUAL, configuracion, materias, eventos });
 
 const protegido = (razon, crudo, extra = {}) => ({ estado: "protegido", razon, crudo, datos: null, puedeGuardar: false, ...extra });
 
@@ -67,7 +101,7 @@ export function leerCopia(almacen, motivo) {
 // Campos que el esquema actual conoce en el objeto principal. Cualquier otro se perdería al guardar,
 // así que se cuenta como cambio (y exige copia del original antes de seguir). Al añadir un campo nuevo
 // en una versión futura (por ejemplo, la configuración de escala), hay que agregarlo aquí.
-export const CAMPOS_RAIZ = ["schemaVersion", "materias", "eventos"];
+export const CAMPOS_RAIZ = ["schemaVersion", "configuracion", "materias", "eventos"];
 
 // Limpia la forma de los datos y cuenta TODO lo que cambia, en todos los niveles: objeto principal,
 // materias, evaluaciones y eventos. Devuelve null si no tienen forma de cuaderno.
@@ -77,11 +111,13 @@ function normalizar(datos) {
   const m = analizarMaterias(crudasM === undefined ? [] : crudasM);
   const e = analizarEventos(crudasE === undefined ? [] : crudasE);
   if (!m || !e) return null;
+  const c = analizarConfiguracion(datos.configuracion);
   return {
     materias: m.items,
     eventos: e.items,
+    configuracion: c.config,
     descartados: m.descartados + e.descartados,
-    corregidos: m.corregidos + e.corregidos + Object.keys(datos).filter((k) => !CAMPOS_RAIZ.includes(k)).length,
+    corregidos: m.corregidos + e.corregidos + c.corregidos + Object.keys(datos).filter((k) => !CAMPOS_RAIZ.includes(k)).length,
   };
 }
 
@@ -90,7 +126,7 @@ function normalizar(datos) {
 export function cargarDatos(almacen = obtenerAlmacen(), { migraciones = MIGRACIONES, schemaActual = SCHEMA_ACTUAL, ahora = new Date() } = {}) {
   // Sin acceso al almacenamiento: no se lee ni se escribe nada. Se empieza vacío (no con datos de
   // ejemplo, que parecerían reales) y quien llame debe avisar de que nada se está guardando.
-  const sinAcceso = { estado: "sin_acceso", datos: { materias: [], eventos: [] }, puedeGuardar: false };
+  const sinAcceso = { estado: "sin_acceso", datos: { materias: [], eventos: [], configuracion: configuracionNueva() }, puedeGuardar: false };
   if (!almacen) return sinAcceso;
   let crudo;
   try {
@@ -98,7 +134,7 @@ export function cargarDatos(almacen = obtenerAlmacen(), { migraciones = MIGRACIO
   } catch {
     return sinAcceso;
   }
-  if (crudo === null) return { estado: "vacio", datos: { materias: SEED_MATERIAS, eventos: [] }, puedeGuardar: true };
+  if (crudo === null) return { estado: "vacio", datos: { materias: SEED_MATERIAS, eventos: [], configuracion: configuracionNueva() }, puedeGuardar: true };
 
   let leido;
   try {
@@ -135,8 +171,9 @@ export function cargarDatos(almacen = obtenerAlmacen(), { migraciones = MIGRACIO
 
   return {
     estado: "ok",
-    datos: { materias: limpio.materias, eventos: limpio.eventos },
+    datos: { materias: limpio.materias, eventos: limpio.eventos, configuracion: limpio.configuracion },
     migrado,
+    versionOrigen: version,
     descartados: limpio.descartados,
     corregidos: limpio.corregidos,
     puedeGuardar: true,
@@ -144,8 +181,10 @@ export function cargarDatos(almacen = obtenerAlmacen(), { migraciones = MIGRACIO
 }
 
 // Guarda y comprueba leyendo de vuelta. Si falla, la clave principal conserva lo anterior.
-export function guardarDatos({ materias, eventos }, almacen = obtenerAlmacen()) {
-  const texto = serializar({ materias, eventos });
+// Nunca guarda sin configuración: sería escribir una escala que nadie eligió.
+export function guardarDatos({ materias, eventos, configuracion }, almacen = obtenerAlmacen()) {
+  if (!configuracion) return false;
+  const texto = serializar({ materias, eventos, configuracion });
   try {
     almacen.setItem(CLAVE_DATOS, texto);
     return almacen.getItem(CLAVE_DATOS) === texto;

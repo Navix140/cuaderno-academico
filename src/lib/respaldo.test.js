@@ -91,10 +91,10 @@ describe("leerRespaldo: limpieza de lo dudoso", () => {
     expect(r.eventos).toHaveLength(1);
     expect(r.ignorados).toBe(4);
   });
-  it("recorta valores fuera de rango como al cargar los datos guardados", () => {
+  it("limita los porcentajes pero conserva las notas: si no caben en la escala, se señalan al calcular", () => {
     const r = leerRespaldo(JSON.stringify({ materias: [{ ...materia("m", [evaluacion("a", 500, 9)]), notaMinima: 8 }], eventos: [] }));
-    expect(r.materias[0].notaMinima).toBe(5);
-    expect(r.materias[0].evaluaciones[0]).toMatchObject({ porcentaje: 100, nota: 5 });
+    expect(r.materias[0].notaMinima).toBe(8);
+    expect(r.materias[0].evaluaciones[0]).toMatchObject({ porcentaje: 100, nota: 9 });
   });
   it("reasigna los ids repetidos (materias, eventos y evaluaciones)", () => {
     const r = leerRespaldo(JSON.stringify({

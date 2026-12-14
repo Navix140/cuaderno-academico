@@ -1,4 +1,6 @@
 // Constantes del modelo de datos y validación defensiva de lo guardado.
+import { CONFIGURACION_PREDETERMINADA, FORMATO_PREDETERMINADO, SEPARADORES, validarEscala } from "./escala.js";
+
 export const uid = () => Math.random().toString(36).slice(2, 10);
 export const TIPOS_EVENTO = ["Examen", "Parcial", "Quiz", "Taller", "Trabajo", "Proyecto", "Entrega", "Presentación", "Tarea", "Otro"];
 export const PRIORIDADES = ["Alta", "Media", "Baja"];
@@ -7,7 +9,7 @@ export const SEED_MATERIAS = [
   {
     id: uid(),
     nombre: "Cálculo Integral",
-    notaMinima: 3.0,
+    notaMinima: null, // null = usa la nota mínima general del cuaderno
     evaluaciones: [
       { id: uid(), nombre: "Parcial 1", porcentaje: 30, nota: 3.5 },
       { id: uid(), nombre: "Parcial 2", porcentaje: 30, nota: "" },
@@ -16,7 +18,6 @@ export const SEED_MATERIAS = [
   },
 ];
 
-export const NOTA_MAX = 5;
 export const limitar = (n, min, max) => Math.min(max, Math.max(min, n));
 export const esTexto = (v) => typeof v === "string";
 export const comoNumero = (v) => (v === "" || v === null || v === undefined ? NaN : Number(v));
@@ -57,8 +58,11 @@ export function analizarMaterias(lista) {
   const items = [];
   for (const m of lista) {
     if (!(m && typeof m === "object" && esTexto(m.nombre))) { descartados += 1; continue; }
+    // La nota mínima y las notas NO se recortan a ninguna escala: pueden no caber en la escala vigente
+    // y eso se señala (calcularMateria / analizarCompatibilidad), pero el valor escrito se conserva.
+    // null = «usa la nota mínima general del cuaderno».
     const minima = comoNumero(m.notaMinima);
-    const notaMinima = Number.isFinite(minima) ? limitar(minima, 0, NOTA_MAX) : 3.0;
+    const notaMinima = Number.isFinite(minima) ? minima : null;
     corregidos += cambioNumero(m.notaMinima, notaMinima) + cambioId(m.id) + camposExtra(m, CAMPOS_MATERIA);
 
     let crudasEval = [];
@@ -72,7 +76,7 @@ export function analizarMaterias(lista) {
       const p = comoNumero(e.porcentaje);
       const n = comoNumero(e.nota);
       const porcentaje = Number.isFinite(p) ? limitar(p, 0, 100) : 0;
-      const nota = Number.isFinite(n) ? limitar(n, 0, NOTA_MAX) : "";
+      const nota = Number.isFinite(n) ? n : "";
       corregidos += cambioNumero(e.porcentaje, porcentaje) + cambioNumero(e.nota, nota)
         + cambioTexto(e.nombre) + cambioId(e.id) + camposExtra(e, CAMPOS_EVALUACION);
       evaluaciones.push({ id: esTexto(e.id) && e.id ? e.id : uid(), nombre: esTexto(e.nombre) ? e.nombre : "", porcentaje, nota });
@@ -111,3 +115,40 @@ export const sanitizarMaterias = (lista) => analizarMaterias(lista)?.items ?? nu
 
 // Devuelve una lista segura de eventos, o null si lo guardado no tiene forma de lista.
 export const sanitizarEventos = (lista) => analizarEventos(lista)?.items ?? null;
+
+/* ---------- configuración (escala y formato) ---------- */
+const CAMPOS_CONFIG = ["escala", "formato"];
+const CAMPOS_ESCALA = ["min", "max", "aprobacion", "decimales"];
+const CAMPOS_FORMATO = ["separador", "mostrarEscala"];
+const esObjeto = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const copiarConfig = (c) => ({ escala: { ...c.escala }, formato: { ...c.formato } });
+
+// Devuelve { config, corregidos }. Una configuración ausente o inválida se reemplaza por la
+// predeterminada, y eso cuenta como cambio (para que haya copia del original y aviso).
+export function analizarConfiguracion(cruda) {
+  if (!esObjeto(cruda)) return { config: copiarConfig(CONFIGURACION_PREDETERMINADA), corregidos: 1 };
+  let corregidos = camposExtra(cruda, CAMPOS_CONFIG);
+
+  let escala;
+  if (esObjeto(cruda.escala) && validarEscala(cruda.escala).ok) {
+    const e = cruda.escala;
+    escala = { min: e.min, max: e.max, aprobacion: e.aprobacion, decimales: e.decimales };
+    corregidos += camposExtra(e, CAMPOS_ESCALA);
+  } else {
+    escala = { ...CONFIGURACION_PREDETERMINADA.escala };
+    corregidos += 1;
+  }
+
+  const formato = { ...FORMATO_PREDETERMINADO };
+  const f = cruda.formato;
+  if (esObjeto(f)) {
+    corregidos += camposExtra(f, CAMPOS_FORMATO);
+    if (SEPARADORES.includes(f.separador)) formato.separador = f.separador;
+    else if (f.separador !== undefined && f.separador !== null) corregidos += 1;
+    if (typeof f.mostrarEscala === "boolean") formato.mostrarEscala = f.mostrarEscala;
+    else if (f.mostrarEscala !== undefined && f.mostrarEscala !== null) corregidos += 1;
+  } else if (f !== undefined && f !== null) {
+    corregidos += 1;
+  }
+  return { config: { escala, formato }, corregidos };
+}
