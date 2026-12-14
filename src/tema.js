@@ -40,6 +40,7 @@ export const ESTADOS = {
   riesgo: { label: "En riesgo", fg: C.red, bg: C.redBg },
   aprobada: { label: "Aprobada", fg: C.white, bg: C.pineDeep, solid: true },
   imposible: { label: "Ya no es posible aprobar", fg: C.graphite, bg: C.graphiteBg },
+  revisar: { label: "Revisa tus notas", fg: C.highlightText, bg: C.yellowBg },
 };
 
 export const PRIORIDAD_COLOR = { Alta: C.red, Media: C.highlight, Baja: C.pine };
@@ -51,7 +52,7 @@ export const PRIORIDAD_CHIP = {
 };
 export const DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 
-// Zonas del medidor «nota necesaria» (coinciden con los estados: hasta 3.0, hasta 4.0 y hasta 5.0).
+// Colores de las zonas del medidor «nota necesaria» (coinciden con los estados: «vas bien», «necesitas mejorar» y «en riesgo»).
 export const ZONAS = { facil: "#BFD8BF", media: "#EBD59F", exigente: "#E3B3A6" };
 
 // Elevación suave compartida por todas las tarjetas.

@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { BookOpen, CalendarDays, LayoutGrid } from "lucide-react";
-import { cargarDatos, guardarDatos, prepararReemplazo } from "./lib/almacenamiento.js";
+import { cargarDatos, configuracionNueva, guardarDatos, prepararReemplazo } from "./lib/almacenamiento.js";
+import { ESCALA_PREDETERMINADA, analizarCompatibilidad } from "./lib/escala.js";
+import { ConfiguracionProvider } from "./lib/useConfiguracion.js";
 import { descargarTexto } from "./lib/descarga.js";
 import { crearRespaldo, nombreArchivo } from "./lib/respaldo.js";
 import { C } from "./tema.js";
@@ -16,12 +18,15 @@ export default function App() {
   const [tab, setTab] = useState("inicio");
   const [materias, setMaterias] = useState([]);
   const [eventos, setEventos] = useState([]);
+  // Escala y formato de las notas: la única fuente de verdad, repartida a toda la interfaz por el contexto.
+  const [configuracion, setConfiguracion] = useState(configuracionNueva);
   const [loaded, setLoaded] = useState(false);
   const [puedeGuardar, setPuedeGuardar] = useState(false);
   const [proteccion, setProteccion] = useState(null); // datos ilegibles o incompatibles: no se guarda nada
   // Estado del guardado: "normal" | "no_disponible" (el navegador lo bloquea) | "fallo" (no se pudo guardar) | "recuperado"
   const [estadoGuardado, setEstadoGuardado] = useState("normal");
   const [saneado, setSaneado] = useState(null); // { corregidos, descartados } al abrir
+  const [avisoEscala, setAvisoEscala] = useState(null); // { tipo: "nueva" | "conservada", notas } tras pasar a la escala configurable
   const [focoMateriaId, setFocoMateriaId] = useState(null);
   const [focoFecha, setFocoFecha] = useState(null);
   const [accion, setAccion] = useState(null); // "nueva-materia" | "nuevo-evento" (desde Inicio)
@@ -55,10 +60,18 @@ export default function App() {
     }
     setMaterias(r.datos.materias);
     setEventos(r.datos.eventos);
+    setConfiguracion(r.datos.configuracion);
     setProteccion(null);
     setPuedeGuardar(r.puedeGuardar);
     setEstadoGuardado(r.estado === "sin_acceso" ? "no_disponible" : "normal");
     setSaneado(r.estado === "ok" && r.descartados + r.corregidos > 0 ? { corregidos: r.corregidos, descartados: r.descartados } : null);
+    // Un cuaderno de antes de la escala configurable: se avisa a qué escala pasó (nunca se cambia una nota).
+    if (r.estado === "ok" && r.migrado && r.versionOrigen < 2) {
+      const compat = analizarCompatibilidad(r.datos.materias, ESCALA_PREDETERMINADA);
+      setAvisoEscala(compat.ok ? { tipo: "nueva", notas: 0 } : { tipo: "conservada", notas: compat.notas.length + compat.minimas.length });
+    } else {
+      setAvisoEscala(null);
+    }
     return true;
   };
 
@@ -69,7 +82,7 @@ export default function App() {
 
   // Intenta guardar y recuerda si funcionó. El aviso de fallo solo se quita cuando un guardado se comprueba bien.
   const intentarGuardar = () => {
-    const ok = guardarDatos({ materias, eventos });
+    const ok = guardarDatos({ materias, eventos, configuracion });
     setEstadoGuardado((previo) => (ok ? (previo === "fallo" ? "recuperado" : previo) : "fallo"));
     return ok;
   };
@@ -79,7 +92,7 @@ export default function App() {
   useEffect(() => {
     if (!loaded || !puedeGuardar) return;
     intentarGuardar();
-  }, [materias, eventos, loaded, puedeGuardar]);
+  }, [materias, eventos, configuracion, loaded, puedeGuardar]);
 
   // Mientras no se pueda guardar, al volver a la pestaña se reintenta (quizá ya liberaste espacio).
   useEffect(() => {
@@ -96,6 +109,7 @@ export default function App() {
     if (!prepararReemplazo(proteccion?.crudo)) return false;
     setMaterias(nuevos.materias);
     setEventos(nuevos.eventos);
+    setConfiguracion(nuevos.configuracion ?? configuracionNueva());
     setProteccion(null);
     setPuedeGuardar(true);
     return true;
@@ -108,6 +122,7 @@ export default function App() {
   ];
 
   return (
+    <ConfiguracionProvider configuracion={configuracion}>
     <div style={{ background: C.paper, minHeight: "100vh", color: C.ink }} className="w-full min-h-screen">
       <style>{`
         html, body, #root { min-height: 100%; margin: 0; }
@@ -163,6 +178,8 @@ export default function App() {
           onReintentar={intentarGuardar}
           onCerrarRecuperado={() => setEstadoGuardado("normal")}
           onCerrarSaneado={() => setSaneado(null)}
+          escala={proteccion ? null : avisoEscala}
+          onCerrarEscala={() => setAvisoEscala(null)}
         />
       </header>
 
@@ -208,5 +225,6 @@ export default function App() {
         })}
       </nav>
     </div>
+    </ConfiguracionProvider>
   );
 }

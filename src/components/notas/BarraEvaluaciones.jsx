@@ -1,5 +1,6 @@
 import { C, SUPERFICIE } from "../../tema.js";
-import { NOTA_MAX } from "../../lib/datos.js";
+import { notaMinimaDe, posicionEnEscala } from "../../lib/escala.js";
+import { useConfiguracion } from "../../lib/useConfiguracion.js";
 import { llevarACampo } from "../../lib/enfoque.js";
 import { segmentosEvaluaciones } from "../../lib/materiaVista.js";
 
@@ -17,10 +18,12 @@ export function irAEvaluacion(id) {
 }
 
 export function BarraEvaluaciones({ materia }) {
-  const { segmentos, sinRepartir, sinRepartirPorcentaje } = segmentosEvaluaciones(materia);
+  const { escala, fmt } = useConfiguracion();
+  const { segmentos, sinRepartir, sinRepartirPorcentaje } = segmentosEvaluaciones(materia, escala);
   if (segmentos.length === 0) return null;
   const columnas = segmentos.length + (sinRepartir > 0 ? 1 : 0);
-  const lineaMinima = (materia.notaMinima / NOTA_MAX) * 100;
+  const minima = notaMinimaDe(materia, escala);
+  const lineaMinima = posicionEnEscala(minima, escala);
 
   return (
     <section aria-label="Tus evaluaciones de un vistazo" style={SUPERFICIE} className="rounded-card p-4">
@@ -34,13 +37,13 @@ export function BarraEvaluaciones({ materia }) {
           <div className="relative flex gap-1.5" style={{ height: ALTO }}>
             {segmentos.map((s) => {
               const lleno = s.nota !== null;
-              const bajoMinima = lleno && s.nota < materia.notaMinima;
+              const bajoMinima = lleno && s.nota < minima;
               return (
                 <button
                   key={s.id}
                   type="button"
                   onClick={() => irAEvaluacion(s.id)}
-                  aria-label={`${s.nombre || "Evaluación"}: ${s.porcentaje}% del total, ${lleno ? `nota ${s.nota}` : "sin nota todavía"}`}
+                  aria-label={`${s.nombre || "Evaluación"}: ${s.porcentaje}% del total, ${lleno ? `nota ${fmt.notaSola(s.nota)}${s.fuera ? ", fuera de la escala" : ""}` : "sin nota todavía"}`}
                   style={{
                     flex: `${s.ancho} 1 0%`, minWidth: ANCHO_MIN, position: "relative", overflow: "hidden",
                     borderRadius: 12, background: lleno ? C.pineMist : "transparent",
@@ -51,7 +54,7 @@ export function BarraEvaluaciones({ materia }) {
                   {lleno && (
                     <span
                       aria-hidden="true"
-                      style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: `${(s.nota / NOTA_MAX) * 100}%`, background: bajoMinima ? C.highlight : C.pine, transition: "height 0.6s ease", borderRadius: "0 0 10px 10px" }}
+                      style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: `${Math.max(4, posicionEnEscala(s.nota, escala))}%`, background: s.fuera ? C.red : bajoMinima ? C.highlight : C.pine, transition: "height 0.6s ease", borderRadius: "0 0 10px 10px" }}
                     />
                   )}
                 </button>
@@ -75,7 +78,7 @@ export function BarraEvaluaciones({ materia }) {
               <div key={s.id} style={{ flex: `${s.ancho} 1 0%`, minWidth: ANCHO_MIN }} className="min-w-0 text-center">
                 <p style={{ color: C.ink }} className="text-xs font-medium truncate" title={s.nombre}>{s.nombre || "Sin nombre"}</p>
                 <p style={{ color: C.inkSoft }} className="text-xs tabular-nums">
-                  {s.porcentaje}% · {s.nota !== null ? s.nota : "—"}
+                  {s.porcentaje}% · {s.nota !== null ? fmt.notaSola(s.nota) : "—"}{s.fuera ? " ⚠" : ""}
                 </p>
               </div>
             ))}
@@ -89,7 +92,7 @@ export function BarraEvaluaciones({ materia }) {
         </div>
       </div>
       <p style={{ ...fuente, color: C.inkSoft }} className="text-xs mt-2">
-        La línea punteada marca tu nota mínima ({materia.notaMinima.toFixed(1)}): las columnas que la alcanzan van sobradas; en ámbar, las que quedaron por debajo.
+        La línea punteada marca tu nota mínima ({fmt.nota(minima)}): las columnas que la alcanzan van sobradas; en ámbar, las que quedaron por debajo{segmentos.some((s) => s.fuera) ? "; en rojo, las notas que no caben en la escala" : ""}.
       </p>
     </section>
   );

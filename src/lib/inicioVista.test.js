@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { saludoPorHora, resumenAgenda, agruparPorDia, fraseResumen, cuandoRelativo, ordenarPorAtencion, datoDestacado, actividades } from "./inicioVista.js";
 import { calcularMateria } from "./calculos.js";
+import { ESCALA_CLASICA_0_5, FORMATO_PREDETERMINADO, crearFormateador } from "./escala.js";
+
+const E05 = ESCALA_CLASICA_0_5;
+const F05 = crearFormateador({ escala: E05, formato: FORMATO_PREDETERMINADO });
 import { fechaConDia, etiquetaDia } from "./fechas.js";
 
 const HOY = "2026-12-04"; // viernes
@@ -108,17 +112,28 @@ describe("ordenarPorAtencion", () => {
     mat("Bien", [e(30, 3.5), e(30), e(40)]),
     mat("Riesgo", [e(50, 1.5), e(50)]),
     mat("Imposible", [e(50, 0.5), e(50)]),
-  ]).map((m) => m.nombre);
+  ], E05).map((m) => m.nombre);
   it("lo urgente primero y las materias sin evaluaciones al final", () => {
     expect(lista).toEqual(["Imposible", "Riesgo", "Bien", "Aprobada", "Vacía"]);
+  });
+  it("las materias con notas por revisar van primero (antes que las que no se pueden aprobar)", () => {
+    const e15 = { min: 1, max: 5, aprobacion: 3, decimales: 1 };
+    const orden = ordenarPorAtencion([mat("Imposible", [e(60, 1), e(40)]), mat("Con un 0", [e(50, 0), e(50, 4)]), mat("Bien", [e(50, 4), e(50)])], e15).map((m) => m.nombre);
+    expect(orden).toEqual(["Con un 0", "Imposible", "Bien"]);
   });
 });
 
 describe("datoDestacado", () => {
   it("muestra lo más útil según el estado", () => {
-    expect(datoDestacado(calcularMateria(mat("a", [e(30, 3.5), e(30), e(40)])))).toEqual({ etiqueta: "Necesitas", valor: "2.79" });
-    expect(datoDestacado(calcularMateria(mat("a", [e(50, 0.5), e(50)])))).toEqual({ etiqueta: "Máximo", valor: "2.75" });
-    expect(datoDestacado(calcularMateria(mat("a", [e(70, 4.5), e(30)])))).toEqual({ etiqueta: "Acumulada", valor: "3.15" });
-    expect(datoDestacado(calcularMateria(mat("a", [])))).toEqual({ etiqueta: "Sin notas", valor: "—" });
+    expect(datoDestacado(calcularMateria(mat("a", [e(30, 3.5), e(30), e(40)]), E05), F05)).toEqual({ etiqueta: "Necesitas", valor: "2.79" });
+    expect(datoDestacado(calcularMateria(mat("a", [e(50, 0.5), e(50)]), E05), F05)).toEqual({ etiqueta: "Máximo", valor: "2.75" });
+    expect(datoDestacado(calcularMateria(mat("a", [e(70, 4.5), e(30)]), E05), F05)).toEqual({ etiqueta: "Acumulada", valor: "3.15" });
+    expect(datoDestacado(calcularMateria(mat("a", []), E05), F05)).toEqual({ etiqueta: "Sin notas", valor: "—" });
+  });
+  it("con notas por revisar muestra cuántas, y respeta el formato de la escala", () => {
+    const e15 = { min: 1, max: 5, aprobacion: 3, decimales: 1 };
+    const f = crearFormateador({ escala: e15, formato: { separador: ",", mostrarEscala: true } });
+    expect(datoDestacado(calcularMateria(mat("a", [e(30, 0), e(30, 99), e(40)]), e15), f)).toEqual({ etiqueta: "Por revisar", valor: "2" });
+    expect(datoDestacado(calcularMateria(mat("a", [e(50, 2), e(50)]), e15), f)).toEqual({ etiqueta: "Necesitas", valor: "4,00 / 5" });
   });
 });

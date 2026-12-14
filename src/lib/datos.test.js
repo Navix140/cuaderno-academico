@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { analizarEventos, analizarMaterias, sanitizarMaterias, sanitizarEventos, limitar, SEED_MATERIAS } from "./datos.js";
+import { analizarConfiguracion, analizarEventos, analizarMaterias, sanitizarMaterias, sanitizarEventos, limitar, SEED_MATERIAS } from "./datos.js";
 
 describe("limitar", () => {
   it("recorta a [min, max]", () => {
@@ -23,17 +23,23 @@ describe("sanitizarMaterias", () => {
   it("completa id, nota mínima y evaluaciones por defecto", () => {
     const [m] = sanitizarMaterias([{ nombre: "Física" }]);
     expect(m.id).toBeTruthy();
-    expect(m.notaMinima).toBe(3.0);
+    expect(m.notaMinima).toBeNull(); // sin nota mínima propia: usa la general del cuaderno
     expect(m.evaluaciones).toEqual([]);
   });
 
-  it("limita nota mínima, porcentajes y notas a sus rangos", () => {
+  it("los porcentajes se limitan a 0–100, pero las notas y la nota mínima NO se recortan: dependen de la escala", () => {
     const [m] = sanitizarMaterias([
-      { nombre: "X", notaMinima: 9, evaluaciones: [{ porcentaje: 150, nota: 8 }, { porcentaje: -5, nota: -1 }] },
+      { nombre: "X", notaMinima: 9, evaluaciones: [{ porcentaje: 150, nota: 8 }, { porcentaje: -5, nota: -1 }, { porcentaje: 10, nota: 99 }] },
     ]);
-    expect(m.notaMinima).toBe(5);
-    expect(m.evaluaciones[0]).toMatchObject({ porcentaje: 100, nota: 5 });
-    expect(m.evaluaciones[1]).toMatchObject({ porcentaje: 0, nota: 0 });
+    expect(m.notaMinima).toBe(9);
+    expect(m.evaluaciones[0]).toMatchObject({ porcentaje: 100, nota: 8 });
+    expect(m.evaluaciones[1]).toMatchObject({ porcentaje: 0, nota: -1 });
+    expect(m.evaluaciones[2]).toMatchObject({ porcentaje: 10, nota: 99 });
+  });
+
+  it("una nota mínima vacía o no numérica queda como «usa la general» (null)", () => {
+    const r = sanitizarMaterias([{ nombre: "A", notaMinima: "" }, { nombre: "B", notaMinima: "abc" }, { nombre: "C", notaMinima: null }, { nombre: "D", notaMinima: 0 }]);
+    expect(r.map((m) => m.notaMinima)).toEqual([null, null, null, 0]);
   });
 
   it("una nota vacía o no numérica queda como cadena vacía (pendiente)", () => {
@@ -107,11 +113,18 @@ describe("analizarMaterias: cuenta todo lo que cambia", () => {
     expect(r.items).toEqual(sanitizarMaterias([materia()]));
   });
 
-  it("cuenta cada valor recortado o reemplazado", () => {
+  it("solo cuenta como cambio lo que realmente se altera: el porcentaje recortado; las notas fuera de escala se conservan", () => {
     const r = analizarMaterias([materia({ notaMinima: 99 }, { nota: 99, porcentaje: 150 })]);
+    expect(r.corregidos).toBe(1);
+    expect(r.items[0]).toMatchObject({ notaMinima: 99 });
+    expect(r.items[0].evaluaciones[0]).toMatchObject({ nota: 99, porcentaje: 100 });
+  });
+
+  it("cuenta los valores no numéricos que se reemplazan", () => {
+    const r = analizarMaterias([materia({ notaMinima: "x" }, { nota: "abc", porcentaje: {} })]);
     expect(r.corregidos).toBe(3);
-    expect(r.items[0]).toMatchObject({ notaMinima: 5 });
-    expect(r.items[0].evaluaciones[0]).toMatchObject({ nota: 5, porcentaje: 100 });
+    expect(r.items[0].notaMinima).toBeNull();
+    expect(r.items[0].evaluaciones[0]).toMatchObject({ nota: "", porcentaje: 0 });
   });
 
   it("cuenta las evaluaciones y materias que se quitan, y los campos desconocidos que se pierden", () => {
@@ -131,10 +144,11 @@ describe("analizarMaterias: cuenta todo lo que cambia", () => {
     expect(r).toMatchObject({ descartados: 0, corregidos: 0 });
   });
 
-  it("un número escrito como texto con el mismo valor no cuenta; con otro valor sí", () => {
+  it("un número escrito como texto con el mismo valor no cuenta; un texto no numérico sí", () => {
     expect(analizarMaterias([materia({}, { nota: "4" })]).corregidos).toBe(0);
-    expect(analizarMaterias([materia({}, { nota: "99" })]).corregidos).toBe(1);
+    expect(analizarMaterias([materia({}, { nota: "99" })]).corregidos).toBe(0); // se conserva como 99, sin recorte
     expect(analizarMaterias([materia({}, { nota: " " })]).corregidos).toBe(1);
+    expect(analizarMaterias([materia({}, { nota: "x" })]).corregidos).toBe(1);
   });
 });
 
@@ -157,5 +171,55 @@ describe("analizarEventos: cuenta todo lo que cambia", () => {
 
   it("eventos antiguos sin los campos opcionales no cuentan como cambio", () => {
     expect(analizarEventos([{ titulo: "Viejo", fecha: "2026-12-20" }])).toMatchObject({ descartados: 0, corregidos: 0 });
+  });
+});
+
+describe("analizarConfiguracion", () => {
+  const valida = () => ({ escala: { min: 0, max: 10, aprobacion: 6, decimales: 1 }, formato: { separador: ",", mostrarEscala: true } });
+
+  it("una configuración válida se conserva tal cual y no cuenta cambios", () => {
+    expect(analizarConfiguracion(valida())).toEqual({ config: valida(), corregidos: 0 });
+  });
+  it("devuelve copias: no comparte objetos con lo que recibe ni con las constantes", () => {
+    const entrada = valida();
+    const { config } = analizarConfiguracion(entrada);
+    expect(config.escala).not.toBe(entrada.escala);
+    const { config: pred } = analizarConfiguracion(undefined);
+    expect(Object.isFrozen(pred.escala)).toBe(false);
+  });
+  it.each([undefined, null, "x", 5, [], true])("si falta o no es un objeto (%j) usa la predeterminada y lo cuenta", (malo) => {
+    const r = analizarConfiguracion(malo);
+    expect(r.corregidos).toBe(1);
+    expect(r.config).toEqual({ escala: { min: 1, max: 5, aprobacion: 3, decimales: 1 }, formato: { separador: ".", mostrarEscala: false } });
+  });
+  it("una escala incoherente se reemplaza entera y se cuenta; el formato válido se respeta", () => {
+    const c = valida();
+    c.escala.aprobacion = 99;
+    const r = analizarConfiguracion(c);
+    expect(r.corregidos).toBe(1);
+    expect(r.config.escala).toEqual({ min: 1, max: 5, aprobacion: 3, decimales: 1 });
+    expect(r.config.formato).toEqual({ separador: ",", mostrarEscala: true });
+  });
+  it("una escala ausente dentro de una configuración se cuenta", () => {
+    const r = analizarConfiguracion({ formato: { separador: ",", mostrarEscala: false } });
+    expect(r.corregidos).toBe(1);
+    expect(r.config.formato.separador).toBe(",");
+  });
+  it("formato con valores no permitidos se reemplaza por el predeterminado y se cuenta", () => {
+    const r = analizarConfiguracion({ escala: valida().escala, formato: { separador: ";", mostrarEscala: "sí" } });
+    expect(r.corregidos).toBe(2);
+    expect(r.config.formato).toEqual({ separador: ".", mostrarEscala: false });
+  });
+  it("un formato ausente o con campos vacíos se completa sin contar cambio", () => {
+    expect(analizarConfiguracion({ escala: valida().escala })).toMatchObject({ corregidos: 0, config: { formato: { separador: ".", mostrarEscala: false } } });
+    expect(analizarConfiguracion({ escala: valida().escala, formato: {} }).corregidos).toBe(0);
+  });
+  it("cuenta cada campo desconocido en cualquier nivel", () => {
+    const c = valida();
+    c.extra = 1; c.escala.nota = "x"; c.formato.color = "azul";
+    expect(analizarConfiguracion(c).corregidos).toBe(3);
+  });
+  it("un formato que no es un objeto se cuenta", () => {
+    expect(analizarConfiguracion({ escala: valida().escala, formato: "x" }).corregidos).toBe(1);
   });
 });

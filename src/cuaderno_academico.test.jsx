@@ -11,6 +11,10 @@ const guardado = () => JSON.parse(localStorage.getItem(CLAVE));
 const nav = (nombre) => fireEvent.click(screen.getAllByRole("button", { name: new RegExp(`^${nombre}$`) })[0]);
 const boton = (nombre) => screen.getAllByRole("button", { name: nombre })[0];
 
+// Datos guardados en la versión actual (con configuración de escala).
+const CONFIG_1_5 = { escala: { min: 1, max: 5, aprobacion: 3, decimales: 1 }, formato: { separador: ".", mostrarEscala: false } };
+const datosV2 = (materias, { eventos = [], configuracion = CONFIG_1_5 } = {}) => JSON.stringify({ schemaVersion: 2, configuracion, materias, eventos });
+
 async function abrirApp() {
   render(<App />);
   await screen.findByRole("heading", { level: 2, name: /^(Buenos días|Buenas tardes|Buenas noches)$/ });
@@ -51,14 +55,14 @@ describe("arranque y datos guardados", () => {
     expect(screen.getByText("Todavía no tienes eventos programados.")).toBeTruthy();
   });
 
-  it("recorta valores fuera de rango que vengan guardados", async () => {
-    localStorage.setItem(CLAVE, JSON.stringify({
-      materias: [{ id: "a", nombre: "Química", notaMinima: 3, evaluaciones: [{ id: "b", nombre: "P1", porcentaje: 50, nota: 99 }] }],
-      eventos: [],
-    }));
+  it("una nota que no cabe en la escala NO se recorta: se conserva, se deja fuera del cálculo y se señala", async () => {
+    const original = datosV2([{ id: "a", nombre: "Química", notaMinima: null, evaluaciones: [{ id: "b", nombre: "P1", porcentaje: 50, nota: 99 }] }]);
+    localStorage.setItem(CLAVE, original);
     await abrirApp();
-    // la nota 99 se recorta a 5.0 → acumulada 2.50 → para llegar a 3.0 necesitas 1.00 en el 50% restante
-    expect(screen.getByText("1.00")).toBeTruthy();
+    expect(screen.getAllByText("Revisa tus notas").length).toBeGreaterThan(0); // el estado de la materia pide revisar
+    await new Promise((r) => setTimeout(r, 60));
+    expect(localStorage.getItem(CLAVE)).toBe(original); // ni siquiera se reescribió: nada cambió
+    expect(localStorage.getItem("cuaderno-academico-copia-saneamiento")).toBeNull(); // no hubo corrección que respaldar
   });
 });
 
@@ -87,15 +91,18 @@ describe("almacenamiento versionado y modo protegido", () => {
     localStorage.setItem(CLAVE, original);
     await abrirApp();
     expect(screen.getAllByText("Química").length).toBeGreaterThan(0);
-    await waitFor(() => expect(guardado().schemaVersion).toBe(1));
+    await waitFor(() => expect(guardado().schemaVersion).toBe(2));
     expect(guardado().materias[0].nombre).toBe("Química");
+    expect(guardado().configuracion.escala).toEqual({ min: 1, max: 5, aprobacion: 3, decimales: 1 });
     // el original queda copiado, idéntico al de antes de migrar
     expect(JSON.parse(localStorage.getItem("cuaderno-academico-copia-migracion")).crudo).toBe(original);
   });
 
-  it("un cuaderno nuevo se guarda con schemaVersion", async () => {
+  it("un cuaderno nuevo se guarda con schemaVersion y la escala predeterminada, sin avisos", async () => {
     await abrirApp();
-    await waitFor(() => expect(guardado().schemaVersion).toBe(1));
+    await waitFor(() => expect(guardado().schemaVersion).toBe(2));
+    expect(guardado().configuracion).toEqual(CONFIG_1_5);
+    expect(screen.queryByText(/Tu cuaderno ahora usa la escala/)).toBeNull();
   });
 
   it("en modo protegido, moverse por la app no guarda nada", async () => {
@@ -205,7 +212,7 @@ describe("almacenamiento versionado y modo protegido", () => {
     await screen.findByRole("heading", { level: 2, name: /^(Buenos días|Buenas tardes|Buenas noches)$/ });
     expect(screen.getByText("Aún no has creado ninguna materia.")).toBeTruthy();
     expect(JSON.parse(localStorage.getItem("cuaderno-academico-copia-reemplazo")).crudo).toBe("{{{ no es json");
-    await waitFor(() => expect(guardado()).toMatchObject({ schemaVersion: 1, materias: [], eventos: [] }));
+    await waitFor(() => expect(guardado()).toMatchObject({ schemaVersion: 2, configuracion: CONFIG_1_5, materias: [], eventos: [] }));
   });
 
   it("si no se puede guardar la copia, «Empezar de cero» no borra nada", async () => {
@@ -270,8 +277,9 @@ describe("avisos de almacenamiento y datos corregidos", () => {
     fireEvent.click(screen.getByRole("button", { name: "Crear" }));
   };
   const datosGuardados = (extra = {}) => JSON.stringify({
-    schemaVersion: 1,
-    materias: [{ id: "m1", nombre: "Química", notaMinima: 3, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 50, nota: 4 }] }],
+    schemaVersion: 2,
+    configuracion: CONFIG_1_5,
+    materias: [{ id: "m1", nombre: "Química", notaMinima: null, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 50, nota: 4 }] }],
     eventos: [],
     ...extra,
   });
@@ -375,8 +383,8 @@ describe("avisos de almacenamiento y datos corregidos", () => {
   });
 
   /* ---------- datos que se corrigen al abrir ---------- */
-  it("una nota fuera de rango se corrige solo DESPUÉS de guardar copia del original, y se avisa", async () => {
-    const original = datosGuardados({ materias: [{ id: "m1", nombre: "Química", notaMinima: 3, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 50, nota: 99 }] }] });
+  it("un valor que sí se corrige (porcentaje de 150) se cambia solo DESPUÉS de guardar copia del original, y se avisa", async () => {
+    const original = datosGuardados({ materias: [{ id: "m1", nombre: "Química", notaMinima: null, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 150, nota: 4 }] }] });
     localStorage.setItem(CLAVE, original);
     await abrirApp();
     const aviso = screen.getByText(/Corregí datos que no eran válidos/).closest('[role="status"]');
@@ -384,9 +392,18 @@ describe("avisos de almacenamiento y datos corregidos", () => {
     expect(aviso.textContent).toMatch(/Cambié 1 valor/);
     expect(aviso.textContent).toMatch(/guardé una copia del original/);
     expect(JSON.parse(localStorage.getItem("cuaderno-academico-copia-saneamiento")).crudo).toBe(original);
-    await waitFor(() => expect(guardado().materias[0].evaluaciones[0].nota).toBe(5));
+    await waitFor(() => expect(guardado().materias[0].evaluaciones[0].porcentaje).toBe(100));
     fireEvent.click(within(aviso).getByRole("button", { name: /Entendido/ }));
     expect(screen.queryByText(/Corregí datos que no eran válidos/)).toBeNull();
+  });
+
+  it("una nota 99 ya NO se corrige: no hay aviso de corrección ni copia, y el valor sigue intacto en lo guardado", async () => {
+    const original = datosGuardados({ materias: [{ id: "m1", nombre: "Química", notaMinima: null, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 50, nota: 99 }] }] });
+    localStorage.setItem(CLAVE, original);
+    await abrirApp();
+    expect(screen.queryByText(/Corregí datos que no eran válidos/)).toBeNull();
+    await new Promise((r) => setTimeout(r, 60));
+    expect(guardado().materias[0].evaluaciones[0].nota).toBe(99);
   });
 
   it("datos sanos o con campos que solo se completan NO generan aviso ni copia", async () => {
@@ -396,8 +413,8 @@ describe("avisos de almacenamiento y datos corregidos", () => {
     expect(localStorage.getItem("cuaderno-academico-copia-saneamiento")).toBeNull();
   });
 
-  it("si no se puede guardar la copia antes de corregir, modo protegido y el original queda intacto (con el 99)", async () => {
-    const original = datosGuardados({ materias: [{ id: "m1", nombre: "Química", notaMinima: 3, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 50, nota: 99 }] }] });
+  it("si no se puede guardar la copia antes de corregir, modo protegido y el original queda intacto (con el 150)", async () => {
+    const original = datosGuardados({ materias: [{ id: "m1", nombre: "Química", notaMinima: null, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 150, nota: 4 }] }] });
     localStorage.setItem(CLAVE, original);
     const setItem = Storage.prototype.setItem;
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (k, v) {
@@ -409,7 +426,7 @@ describe("avisos de almacenamiento y datos corregidos", () => {
     expect(screen.getByText(/No pude guardar una copia de seguridad/)).toBeTruthy();
     await new Promise((r) => setTimeout(r, 60));
     expect(localStorage.getItem(CLAVE)).toBe(original);
-    expect(original).toContain('"nota":99');
+    expect(original).toContain('"porcentaje":150');
   });
 
   /* ---------- importar sin poder proteger lo actual ---------- */
@@ -502,6 +519,142 @@ describe("avisos de almacenamiento y datos corregidos", () => {
   });
 });
 
+describe("escala configurable en la interfaz", () => {
+  const cfg = (min, max, aprobacion, decimales, formato = { separador: ".", mostrarEscala: false }) => ({ escala: { min, max, aprobacion, decimales }, formato });
+  const evalu = (id, porcentaje, nota) => ({ id, nombre: `Eval ${id}`, porcentaje, nota });
+  const materia = (evaluaciones, notaMinima = null) => ({ id: "m1", nombre: "Física", notaMinima, evaluaciones });
+  const abrirDetalle = async () => {
+    await abrirApp();
+    nav("Notas");
+    fireEvent.click(screen.getAllByText("Física")[0]);
+    await screen.findByText("Volver a materias");
+  };
+  const medidor = () => screen.getByLabelText(/Nota que sacarías/);
+
+  it("escala 0–100 sin decimales: campos, medidor y mensajes usan 0, 100 y paso 1", async () => {
+    localStorage.setItem(CLAVE, datosV2([materia([evalu("a", 50, 70), evalu("b", 50, "")])], { configuracion: cfg(0, 100, 60, 0) }));
+    await abrirDetalle();
+    const nota = screen.getAllByLabelText("Nota de la evaluación")[0];
+    expect([nota.min, nota.max, nota.step]).toEqual(["0", "100", "1"]);
+    expect([medidor().min, medidor().max, medidor().step]).toEqual(["0", "100", "1"]);
+    expect(medidor().value).toBe("50"); // arranca justo en lo que necesitas: (60 − 35) ÷ 0.5
+    expect(screen.getAllByText("50.00").length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("Nota mínima para aprobar").value).toBe("60");
+    expect(screen.getAllByText("Vas bien").length).toBeGreaterThan(0);
+  });
+
+  it("escala 0–10 con coma y «/ 10»: los números se muestran con el formato elegido", async () => {
+    localStorage.setItem(CLAVE, datosV2([materia([evalu("a", 50, 8), evalu("b", 50, "")])], { configuracion: cfg(0, 10, 6, 1, { separador: ",", mostrarEscala: true }) }));
+    await abrirDetalle();
+    expect(screen.getAllByText("4,00 / 10").length).toBeGreaterThan(0); // necesitas (6 − 4) ÷ 0.5
+    expect(screen.getByText(/para llegar a 6,0 \/ 10/)).toBeTruthy();
+    expect(medidor().max).toBe("10");
+  });
+
+  it("escala 1–7 con aprobación en 4: el medidor y la nota para aprobar son los de esa escala", async () => {
+    localStorage.setItem(CLAVE, datosV2([materia([evalu("a", 50, 5), evalu("b", 50, "")])], { configuracion: cfg(1, 7, 4, 1) }));
+    await abrirDetalle();
+    expect([medidor().min, medidor().max]).toEqual(["1", "7"]);
+    expect(screen.getByLabelText("Nota mínima para aprobar").value).toBe("4");
+    expect(screen.getByLabelText("Nota mínima para aprobar").min).toBe("1");
+    expect(screen.getAllByText("3.00").length).toBeGreaterThan(0); // (4 − 2.5) ÷ 0.5
+  });
+
+  it("en 1.0–5.0 el piso cuenta: 5.0 en la mitad ya asegura la nota mínima", async () => {
+    localStorage.setItem(CLAVE, datosV2([materia([evalu("a", 50, 5), evalu("b", 50, "")])]));
+    await abrirDetalle();
+    expect(screen.getAllByText("¡Ya aseguraste la nota mínima!").length).toBeGreaterThan(0);
+    expect(screen.getByText(/aun sacando lo mínimo en lo que falta terminas en 3\.00 o más/)).toBeTruthy();
+  });
+
+  it("una nota que no cabe pide revisar, oculta el simulador, no se cambia, y al corregirla todo vuelve", async () => {
+    localStorage.setItem(CLAVE, datosV2([materia([evalu("a", 50, 0), evalu("b", 50, "")])]));
+    await abrirDetalle();
+    expect(screen.getAllByText("Revisa tus notas").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Hay una nota fuera de la escala 1\.0–5\.0/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Nota que sacarías/)).toBeNull(); // sin simulador mientras haya notas por revisar
+    const nota = screen.getAllByLabelText("Nota de la evaluación")[0];
+    expect(nota.value).toBe("0"); // intacta
+    expect(guardado().materias[0].evaluaciones[0].nota).toBe(0);
+
+    fireEvent.change(nota, { target: { value: "3" } });
+    expect(screen.queryByText("Revisa tus notas")).toBeNull();
+    expect(medidor()).toBeTruthy();
+  });
+
+  it("en Inicio las materias con notas por revisar van primero y dicen cuántas", async () => {
+    localStorage.setItem(CLAVE, datosV2([
+      { id: "x", nombre: "Con un cero", notaMinima: null, evaluaciones: [evalu("a", 50, 0), evalu("b", 50, 4)] },
+      { id: "y", nombre: "Normal", notaMinima: null, evaluaciones: [evalu("c", 50, 4), evalu("d", 50, "")] },
+    ]));
+    await abrirApp();
+    const panel = screen.getByRole("region", { name: "Mis materias" });
+    const filas = within(panel).getAllByRole("button").filter((b) => /Con un cero|Normal/.test(b.textContent));
+    expect(filas[0].textContent).toMatch(/Con un cero/);
+    expect(filas[0].textContent).toMatch(/Revisa tus notas/);
+    expect(filas[0].textContent).toMatch(/Por revisar\s*1/);
+  });
+
+  it("una materia nueva se crea sin nota mínima propia: usa la general", async () => {
+    await abrirApp();
+    nav("Notas");
+    fireEvent.click(boton(/Nueva materia/));
+    fireEvent.change(screen.getByPlaceholderText(/Nombre de la materia/), { target: { value: "Historia" } });
+    fireEvent.click(screen.getByRole("button", { name: "Crear" }));
+    await waitFor(() => expect(guardado().materias.at(-1)).toMatchObject({ nombre: "Historia", notaMinima: null }));
+  });
+
+  /* ---------- migración desde el cuaderno de antes ---------- */
+  it("un cuaderno de antes sin notas fuera de 1.0–5.0 pasa a esa escala, con aviso y sin tocar notas", async () => {
+    localStorage.setItem(CLAVE, JSON.stringify({ materias: [{ id: "m1", nombre: "Física", notaMinima: 3, evaluaciones: [{ id: "a", nombre: "P1", porcentaje: 50, nota: 4.5 }] }], eventos: [] }));
+    await abrirApp();
+    const aviso = screen.getByText("Tu cuaderno ahora usa la escala 1.0–5.0").closest('[role="status"]');
+    expect(aviso.textContent).toMatch(/La nota mínima para aprobar es 3\.0/);
+    expect(aviso.textContent).toMatch(/No cambié ninguna de tus notas/);
+    await waitFor(() => expect(guardado().schemaVersion).toBe(2));
+    expect(guardado().configuracion.escala).toEqual({ min: 1, max: 5, aprobacion: 3, decimales: 1 });
+    expect(guardado().materias[0]).toMatchObject({ notaMinima: null });
+    expect(guardado().materias[0].evaluaciones[0].nota).toBe(4.5);
+    fireEvent.click(within(aviso).getByRole("button", { name: /Entendido/ }));
+    expect(screen.queryByText("Tu cuaderno ahora usa la escala 1.0–5.0")).toBeNull();
+  });
+
+  it("un cuaderno de antes con un 0.0 conserva la escala 0.0–5.0, lo explica y no cambia ninguna nota", async () => {
+    localStorage.setItem(CLAVE, JSON.stringify({ schemaVersion: 1, materias: [{ id: "m1", nombre: "Física", notaMinima: 3, evaluaciones: [{ id: "a", nombre: "P1", porcentaje: 50, nota: 0 }, { id: "b", nombre: "P2", porcentaje: 50, nota: "" }] }], eventos: [] }));
+    await abrirApp();
+    const aviso = screen.getByText("Mantuve tu escala 0.0–5.0").closest('[role="status"]');
+    expect(aviso.textContent).toMatch(/1 valor/);
+    expect(aviso.textContent).toMatch(/No cambié ninguna nota/);
+    await waitFor(() => expect(guardado().schemaVersion).toBe(2));
+    expect(guardado().configuracion.escala).toEqual({ min: 0, max: 5, aprobacion: 3, decimales: 1 });
+    expect(guardado().materias[0].evaluaciones[0].nota).toBe(0);
+    expect(screen.queryByText("Revisa tus notas")).toBeNull(); // el 0.0 es una nota válida en esta escala
+    nav("Notas");
+    fireEvent.click(screen.getAllByText("Física")[0]);
+    await screen.findByText("Volver a materias");
+    expect(screen.getAllByLabelText("Nota de la evaluación")[0].min).toBe("0");
+  });
+
+  it("al guardar y volver a abrir, el cuaderno migrado ya no avisa de nuevo", async () => {
+    localStorage.setItem(CLAVE, JSON.stringify({ materias: [{ id: "m1", nombre: "Física", notaMinima: 3, evaluaciones: [] }], eventos: [] }));
+    await abrirApp();
+    await waitFor(() => expect(guardado().schemaVersion).toBe(2));
+    cleanup();
+    await abrirApp();
+    expect(screen.queryByText(/Tu cuaderno ahora usa la escala/)).toBeNull();
+    expect(screen.queryByText(/Mantuve tu escala/)).toBeNull();
+  });
+
+  it("una configuración inválida guardada se reemplaza por la predeterminada, con copia y aviso", async () => {
+    const original = datosV2([materia([evalu("a", 50, 4)])], { configuracion: { escala: { min: 5, max: 1, aprobacion: 3, decimales: 1 }, formato: CONFIG_1_5.formato } });
+    localStorage.setItem(CLAVE, original);
+    await abrirApp();
+    expect(screen.getByText(/Corregí datos que no eran válidos/)).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("cuaderno-academico-copia-saneamiento")).crudo).toBe(original);
+    await waitFor(() => expect(guardado().configuracion.escala).toEqual({ min: 1, max: 5, aprobacion: 3, decimales: 1 }));
+  });
+});
+
 describe("notas", () => {
   it("crea una materia, agrega una evaluación y guarda en localStorage", async () => {
     await abrirApp();
@@ -542,14 +695,19 @@ describe("notas", () => {
     expect(await screen.findAllByText("2.40")).toBeTruthy();
   });
 
-  it("limita notas y porcentajes mientras se escriben", async () => {
+  it("los porcentajes se limitan al escribir; una nota fuera de la escala NO se recorta: se señala", async () => {
     await abrirApp();
     nav("Notas");
     fireEvent.click(screen.getAllByText("Cálculo Integral")[0]);
     await screen.findByText("Volver a materias");
     const nota = screen.getAllByLabelText("Nota de la evaluación")[0];
     fireEvent.change(nota, { target: { value: "9" } });
-    expect(nota.value).toBe("5");
+    expect(nota.value).toBe("9"); // se conserva lo escrito
+    expect(nota.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText(/no cabe en la escala 1\.0–5\.0/)).toBeTruthy();
+    await waitFor(() => expect(guardado().materias[0].evaluaciones[0].nota).toBe(9));
+    fireEvent.change(nota, { target: { value: "4" } }); // al corregirla, el aviso desaparece
+    expect(screen.queryByText(/no cabe en la escala/)).toBeNull();
     const pct = screen.getAllByLabelText("Porcentaje de la evaluación")[0];
     fireEvent.change(pct, { target: { value: "250" } });
     expect(pct.value).toBe("100");
@@ -631,30 +789,47 @@ const isoDesplazado = (dias) => {
 };
 
 describe("nota mínima", () => {
-  it("al vaciar el campo no se guarda 0 y al salir vuelve al último valor válido", async () => {
+  const abrirMateria = async () => {
     await abrirApp();
     nav("Notas");
     fireEvent.click(screen.getAllByText("Cálculo Integral")[0]);
     await screen.findByText("Volver a materias");
-    const campo = screen.getByLabelText("Nota mínima para aprobar");
+    return screen.getByLabelText("Nota mínima para aprobar");
+  };
+
+  it("sin valor propio muestra la general del cuaderno y no guarda nada propio", async () => {
+    const campo = await abrirMateria();
+    expect(campo.value).toBe("3");
+    expect(screen.getByText("Es la general del cuaderno")).toBeTruthy();
+    expect(guardado().materias[0].notaMinima).toBeNull();
+  });
+
+  it("al vaciar el campo no se guarda 0 y al salir vuelve al último valor válido", async () => {
+    const campo = await abrirMateria();
     fireEvent.change(campo, { target: { value: "" } });
     expect(campo.value).toBe("");
-    expect(guardado().materias[0].notaMinima).toBe(3);
+    expect(guardado().materias[0].notaMinima).toBeNull();
     fireEvent.blur(campo);
     expect(campo.value).toBe("3");
   });
 
-  it("guarda un valor válido y recorta los que se pasan del rango", async () => {
-    await abrirApp();
-    nav("Notas");
-    fireEvent.click(screen.getAllByText("Cálculo Integral")[0]);
-    await screen.findByText("Volver a materias");
-    const campo = screen.getByLabelText("Nota mínima para aprobar");
+  it("guarda un valor propio, NO recorta uno fuera de la escala (lo señala) y se puede volver a la general", async () => {
+    const campo = await abrirMateria();
     fireEvent.change(campo, { target: { value: "3.5" } });
     await waitFor(() => expect(guardado().materias[0].notaMinima).toBe(3.5));
+    expect(screen.getByRole("button", { name: /Usar la general \(3\.0\)/ })).toBeTruthy();
+
     fireEvent.change(campo, { target: { value: "9" } });
-    expect(campo.value).toBe("5");
-    await waitFor(() => expect(guardado().materias[0].notaMinima).toBe(5));
+    expect(campo.value).toBe("9"); // no se recorta
+    await waitFor(() => expect(guardado().materias[0].notaMinima).toBe(9));
+    expect(screen.getByText(/Fuera de la escala 1\.0–5\.0/)).toBeTruthy();
+    expect(screen.getAllByText("Revisa tus notas").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: /Usar la general/ }));
+    await waitFor(() => expect(guardado().materias[0].notaMinima).toBeNull());
+    expect(campo.value).toBe("3");
+    expect(screen.getByText("Es la general del cuaderno")).toBeTruthy();
+    expect(screen.queryByText(/Fuera de la escala/)).toBeNull();
   });
 });
 

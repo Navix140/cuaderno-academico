@@ -1,5 +1,6 @@
 import { BookOpen, Plus } from "lucide-react";
 import { datoDestacado, ordenarPorAtencion } from "../../lib/inicioVista.js";
+import { useConfiguracion } from "../../lib/useConfiguracion.js";
 import { C, ESTADOS, SUPERFICIE } from "../../tema.js";
 import { EstadoVacio } from "../Ilustracion.jsx";
 import { BarraProgreso, BotonPrimario, EstadoPill } from "../ui.jsx";
@@ -9,10 +10,11 @@ import { BarraProgreso, BotonPrimario, EstadoPill } from "../ui.jsx";
    ============================================================ */
 const fuente = { fontFamily: "Inter, sans-serif" };
 const MAXIMO = 4;
-const COLOR_DATO = { bien: C.green, mejorar: C.yellow, riesgo: C.red, aprobada: C.green, imposible: C.graphite, sin_datos: C.inkSoft };
+const COLOR_DATO = { bien: C.green, mejorar: C.yellow, riesgo: C.red, aprobada: C.green, imposible: C.graphite, sin_datos: C.inkSoft, revisar: C.yellow };
 
 export function PanelMaterias({ materias, irAMateria, onNuevaMateria, onVerTodas }) {
-  const ordenadas = ordenarPorAtencion(materias);
+  const { escala, fmt } = useConfiguracion();
+  const ordenadas = ordenarPorAtencion(materias, escala);
   const visibles = ordenadas.slice(0, MAXIMO);
   return (
     <section aria-label="Mis materias" style={SUPERFICIE} className="rounded-card flex flex-col overflow-hidden">
@@ -31,7 +33,7 @@ export function PanelMaterias({ materias, irAMateria, onNuevaMateria, onVerTodas
         <>
           <div className="flex flex-col">
             {visibles.map((m, i) => {
-              const dato = datoDestacado(m.calc);
+              const dato = datoDestacado(m.calc, fmt);
               return (
                 <button
                   key={m.id}

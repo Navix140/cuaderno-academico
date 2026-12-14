@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  CAMPOS_RAIZ, CLAVE_DATOS, MIGRACIONES, SCHEMA_ACTUAL, cargarDatos, claveCopia, contenidoOriginal, esTextoSeguroParaArchivo, guardarCopia, guardarDatos, leerCopia, obtenerAlmacen, prepararReemplazo, serializar,
+  CAMPOS_RAIZ, CLAVE_DATOS, MIGRACIONES, SCHEMA_ACTUAL, cargarDatos, claveCopia, configuracionNueva, contenidoOriginal, esTextoSeguroParaArchivo, guardarCopia, guardarDatos, leerCopia, migrarAEscala, obtenerAlmacen, prepararReemplazo, serializar,
 } from "./almacenamiento.js";
 
 // Almacén en memoria con la misma interfaz que localStorage. `falla(clave)` simula errores al escribir.
@@ -17,6 +17,9 @@ function almacenFalso(inicial = {}, falla = () => false) {
 const materia = { id: "m1", nombre: "Física", notaMinima: 3, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 50, nota: 4 }] };
 const evento = { id: "v1", titulo: "Parcial", fecha: "2026-12-20", hora: "", tipo: "Examen", prioridad: "Alta", descripcion: "", completado: false };
 const v0 = (extra = {}) => JSON.stringify({ materias: [materia], eventos: [evento], ...extra });
+const config = () => configuracionNueva();
+// Datos en la versión ACTUAL (con configuración): para probar la limpieza sin pasar por una migración.
+const actual = (extra = {}) => JSON.stringify({ schemaVersion: SCHEMA_ACTUAL, configuracion: config(), materias: [materia], eventos: [evento], ...extra });
 
 describe("cargarDatos: primer uso", () => {
   it("sin nada guardado devuelve el ejemplo y permite guardar", () => {
@@ -32,7 +35,7 @@ describe("cargarDatos: primer uso", () => {
     const r = cargarDatos(a);
     expect(r.estado).toBe("sin_acceso");
     expect(r.puedeGuardar).toBe(false);
-    expect(r.datos).toEqual({ materias: [], eventos: [] });
+    expect(r.datos).toEqual({ materias: [], eventos: [], configuracion: config() });
   });
 
   it("sin almacén (null) es lo mismo que bloqueado, y guardar devuelve false sin lanzar", () => {
@@ -57,13 +60,15 @@ describe("cargarDatos: primer uso", () => {
 });
 
 describe("cargarDatos: datos antiguos sin versión (v0)", () => {
-  it("migra a la versión actual conservando todo", () => {
+  it("migra a la versión actual conservando todo (la nota mínima igual a la general pasa a «usa la general»)", () => {
     const a = almacenFalso({ [CLAVE_DATOS]: v0() });
     const r = cargarDatos(a);
     expect(r.estado).toBe("ok");
     expect(r.migrado).toBe(true);
-    expect(r.datos.materias).toEqual([materia]);
+    expect(r.versionOrigen).toBe(0);
+    expect(r.datos.materias).toEqual([{ ...materia, notaMinima: null }]);
     expect(r.datos.eventos).toEqual([evento]);
+    expect(r.datos.configuracion).toEqual(config());
   });
 
   it("guarda una copia idéntica byte a byte del original antes de migrar", () => {
@@ -196,7 +201,7 @@ describe("cargarDatos: migraciones", () => {
 
 describe("cargarDatos: elementos inválidos", () => {
   it("si hay que descartar elementos, primero guarda copia del original", () => {
-    const original = JSON.stringify({ schemaVersion: 1, materias: [materia, { sin: "nombre" }, 7], eventos: [{ titulo: "x", fecha: "mal" }] });
+    const original = actual({ materias: [materia, { sin: "nombre" }, 7], eventos: [{ titulo: "x", fecha: "mal" }] });
     const a = almacenFalso({ [CLAVE_DATOS]: original });
     const r = cargarDatos(a);
     expect(r.estado).toBe("ok");
@@ -207,7 +212,7 @@ describe("cargarDatos: elementos inválidos", () => {
   });
 
   it("si descartaría datos y no puede guardar la copia, entra en modo protegido", () => {
-    const original = JSON.stringify({ schemaVersion: 1, materias: [materia, 7], eventos: [] });
+    const original = actual({ materias: [materia, 7], eventos: [] });
     const a = almacenFalso({ [CLAVE_DATOS]: original }, (k) => k === claveCopia("saneamiento"));
     expect(cargarDatos(a)).toMatchObject({ estado: "protegido", razon: "sin_copia" });
     expect(a.getItem(CLAVE_DATOS)).toBe(original);
@@ -215,7 +220,7 @@ describe("cargarDatos: elementos inválidos", () => {
 
   it("datos sanos y actuales no generan copias ni descartes", () => {
     const a = almacenFalso();
-    guardarDatos({ materias: [materia], eventos: [evento] }, a);
+    guardarDatos({ materias: [materia], eventos: [evento], configuracion: config() }, a);
     const r = cargarDatos(a);
     expect(r).toMatchObject({ estado: "ok", migrado: false, descartados: 0 });
     expect(a.claves()).toEqual([CLAVE_DATOS]);
@@ -223,30 +228,48 @@ describe("cargarDatos: elementos inválidos", () => {
 
   it("una lista vacía guardada se respeta (no se sustituye por el ejemplo)", () => {
     const a = almacenFalso();
-    guardarDatos({ materias: [], eventos: [] }, a);
+    guardarDatos({ materias: [], eventos: [], configuracion: config() }, a);
     const r = cargarDatos(a);
     expect(r.estado).toBe("ok");
-    expect(r.datos).toEqual({ materias: [], eventos: [] });
+    expect(r.datos).toEqual({ materias: [], eventos: [], configuracion: config() });
   });
 });
 
 describe("guardarDatos", () => {
-  it("escribe con schemaVersion y comprueba lo escrito", () => {
+  it("escribe con schemaVersion y configuración, y comprueba lo escrito", () => {
     const a = almacenFalso();
-    expect(guardarDatos({ materias: [materia], eventos: [] }, a)).toBe(true);
-    expect(JSON.parse(a.getItem(CLAVE_DATOS))).toEqual({ schemaVersion: SCHEMA_ACTUAL, materias: [materia], eventos: [] });
+    expect(guardarDatos({ materias: [materia], eventos: [], configuracion: config() }, a)).toBe(true);
+    expect(JSON.parse(a.getItem(CLAVE_DATOS))).toEqual({ schemaVersion: SCHEMA_ACTUAL, configuracion: config(), materias: [materia], eventos: [] });
+  });
+
+  it("sin configuración no guarda nada: escribir una escala que nadie eligió cambiaría el sentido de las notas", () => {
+    const anterior = actual();
+    const a = almacenEspia({ [CLAVE_DATOS]: anterior });
+    expect(guardarDatos({ materias: [], eventos: [] }, a)).toBe(false);
+    expect(a.escrituras).toEqual([]);
+    expect(a.getItem(CLAVE_DATOS)).toBe(anterior);
+  });
+
+  it("guarda y vuelve a cargar una escala personalizada sin alterarla", () => {
+    const personalizada = { escala: { min: 0, max: 100, aprobacion: 60, decimales: 0 }, formato: { separador: ",", mostrarEscala: true } };
+    const a = almacenFalso();
+    guardarDatos({ materias: [{ ...materia, notaMinima: 70 }], eventos: [], configuracion: personalizada }, a);
+    const r = cargarDatos(a);
+    expect(r).toMatchObject({ estado: "ok", migrado: false, descartados: 0, corregidos: 0 });
+    expect(r.datos.configuracion).toEqual(personalizada);
+    expect(r.datos.materias[0].notaMinima).toBe(70);
   });
 
   it("si el almacenamiento falla devuelve false y conserva lo anterior", () => {
-    const anterior = JSON.stringify({ schemaVersion: 1, materias: [materia], eventos: [] });
+    const anterior = actual();
     const a = almacenFalso({ [CLAVE_DATOS]: anterior }, (k) => k === CLAVE_DATOS);
-    expect(guardarDatos({ materias: [], eventos: [] }, a)).toBe(false);
+    expect(guardarDatos({ materias: [], eventos: [], configuracion: config() }, a)).toBe(false);
     expect(a.getItem(CLAVE_DATOS)).toBe(anterior);
   });
 
   it("si lo leído de vuelta no coincide, devuelve false", () => {
     const a = { setItem() {}, getItem: () => "otra cosa" };
-    expect(guardarDatos({ materias: [], eventos: [] }, a)).toBe(false);
+    expect(guardarDatos({ materias: [], eventos: [], configuracion: config() }, a)).toBe(false);
   });
 });
 
@@ -294,7 +317,7 @@ function aleatorio(semilla) {
 }
 
 describe("garantía: leer nunca sobrescribe los datos originales", () => {
-  const validos = [v0(), JSON.stringify({ schemaVersion: 1, materias: [materia], eventos: [evento] })];
+  const validos = [v0(), JSON.stringify({ schemaVersion: 1, materias: [materia], eventos: [evento] }), actual()];
 
   it("texto cortado en cualquier punto → protegido, sin escribir en la clave principal", () => {
     let casos = 0;
@@ -366,7 +389,7 @@ describe("garantía: las copias son recuperables", () => {
   });
 
   it("copia de saneamiento: conserva los elementos que la limpieza quitó", () => {
-    const original = JSON.stringify({ schemaVersion: 1, materias: [materia, { rareza: "sin nombre", importante: 123 }], eventos: [] });
+    const original = actual({ materias: [materia, { rareza: "sin nombre", importante: 123 }], eventos: [] });
     const a = almacenFalso({ [CLAVE_DATOS]: original });
     const r = cargarDatos(a);
     guardarDatos(r.datos, a);
@@ -436,7 +459,8 @@ describe("contenidoOriginal: lo que se descarga nunca altera el original", () =>
 // ---------------------------------------------------------------------------
 describe("saneamiento: cualquier cambio de datos existentes exige copia del original", () => {
   const base = () => ({
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_ACTUAL,
+    configuracion: config(),
     materias: [{ id: "m1", nombre: "Física", notaMinima: 3, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 50, nota: 4 }] }],
     eventos: [{ id: "v1", titulo: "Parcial", fecha: "2026-12-20", hora: "08:00", tipo: "Examen", prioridad: "Alta", descripcion: "Salón 3", completado: false }],
   });
@@ -447,12 +471,12 @@ describe("saneamiento: cualquier cambio de datos existentes exige copia del orig
 
   // [descripción, datos, ¿cambia algo existente?]
   const casos = [
-    ["nota 99 (fuera de rango)", conEval({ nota: 99 }), true],
-    ["nota negativa", conEval({ nota: -3 }), true],
+    ["nota 99 (no cabe en la escala: se conserva, no se recorta)", conEval({ nota: 99 }), false],
+    ["nota negativa (se conserva, no se recorta)", conEval({ nota: -3 }), false],
     ["nota no numérica", conEval({ nota: "abc" }), true],
     ["nota con un objeto", conEval({ nota: {} }), true],
     ["nota booleana", conEval({ nota: true }), true],
-    ["nota mínima de la materia fuera de rango", conMateria({ notaMinima: 99 }), true],
+    ["nota mínima de la materia fuera de la escala (se conserva)", conMateria({ notaMinima: 99 }), false],
     ["nota mínima no numérica", conMateria({ notaMinima: "x" }), true],
     ["porcentaje mayor de 100", conEval({ porcentaje: 150 }), true],
     ["porcentaje negativo", conEval({ porcentaje: -1 }), true],
@@ -471,7 +495,14 @@ describe("saneamiento: cualquier cambio de datos existentes exige copia del orig
     ["completado como texto", conEvento({ completado: "true" }), true],
     ["materia sin nombre (se quita)", { ...base(), materias: [...base().materias, { id: "x", notaMinima: 3 }] }, true],
     ["evento sin fecha válida (se quita)", { ...base(), eventos: [...base().eventos, { id: "y", titulo: "Sin fecha", fecha: "mañana" }] }, true],
-    ["campo desconocido en el objeto principal", { ...base(), configuracion: { escala: "0-10" } }, true],
+    ["configuración con una escala inválida (se reemplaza)", { ...base(), configuracion: { escala: "0-10", formato: {} } }, true],
+    ["configuración con una escala incoherente (aprobación fuera de rango)", { ...base(), configuracion: { escala: { min: 1, max: 5, aprobacion: 9, decimales: 1 } } }, true],
+    ["configuración con un campo desconocido", { ...base(), configuracion: { ...config(), tema: "oscuro" } }, true],
+    ["campo desconocido dentro de la escala", { ...base(), configuracion: { escala: { ...config().escala, redondeo: "arriba" }, formato: config().formato } }, true],
+    ["formato con un separador no permitido", { ...base(), configuracion: { escala: config().escala, formato: { separador: ";" } } }, true],
+    ["falta la configuración en datos de la versión actual", (() => { const d = base(); delete d.configuracion; return d; })(), true],
+    ["formato ausente (se completa con el predeterminado)", { ...base(), configuracion: { escala: config().escala } }, false],
+    ["escala personalizada válida", { ...base(), configuracion: { escala: { min: 0, max: 100, aprobacion: 60, decimales: 0 }, formato: { separador: ",", mostrarEscala: true } } }, false],
     ["campo desconocido en el objeto principal con valor nulo", { ...base(), futuro: null }, true],
     ["varios campos desconocidos en el objeto principal", { ...base(), a: 1, b: [2], c: "x" }, true],
     ["una lista en lugar de una evaluación", conMateria({ evaluaciones: [[]] }), true],
@@ -482,7 +513,7 @@ describe("saneamiento: cualquier cambio de datos existentes exige copia del orig
     ["evaluación sin nota (pendiente) o con nota null o vacía", { ...base(), materias: [{ id: "m", nombre: "Q", notaMinima: 3, evaluaciones: [{ id: "a", nombre: "A", porcentaje: 10 }, { id: "b", nombre: "B", porcentaje: 10, nota: null }, { id: "c", nombre: "C", porcentaje: 10, nota: "" }] }] }, false],
     ["notas en los límites exactos (0 y 5)", { ...base(), materias: [{ id: "m", nombre: "Q", notaMinima: 5, evaluaciones: [{ id: "a", nombre: "A", porcentaje: 0, nota: 0 }, { id: "b", nombre: "B", porcentaje: 100, nota: 5 }] }] }, false],
     ["número escrito como texto con el mismo valor", conEval({ nota: "4" }), false],
-    ["sin materias ni eventos (lista vacía)", { schemaVersion: 1, materias: [], eventos: [] }, false],
+    ["sin materias ni eventos (lista vacía)", { schemaVersion: SCHEMA_ACTUAL, configuracion: config(), materias: [], eventos: [] }, false],
   ];
 
   for (const [nombre, datos, cambia] of casos) {
@@ -509,14 +540,14 @@ describe("saneamiento: cualquier cambio de datos existentes exige copia del orig
     }
   }
 
-  it("una nota 99 se conserva con su valor original en la copia aunque la versión guardada la recorte", () => {
+  it("una nota 99 NO se recorta: llega intacta a los datos, sin copia ni cambios (la escala decide si cabe)", () => {
     const original = JSON.stringify(conEval({ nota: 99 }));
     const a = almacenFalso({ [CLAVE_DATOS]: original });
     const r = cargarDatos(a);
-    expect(r.datos.materias[0].evaluaciones[0].nota).toBe(5); // la app la recorta (en la Etapa 1 dejará de hacerlo)…
+    expect(r.datos.materias[0].evaluaciones[0].nota).toBe(99);
+    expect(r.corregidos + r.descartados).toBe(0);
     guardarDatos(r.datos, a);
-    expect(JSON.parse(a.getItem(CLAVE_DATOS)).materias[0].evaluaciones[0].nota).toBe(5);
-    expect(JSON.parse(leerCopia(a, "saneamiento").crudo).materias[0].evaluaciones[0].nota).toBe(99); // …pero el 99 sigue recuperable
+    expect(JSON.parse(a.getItem(CLAVE_DATOS)).materias[0].evaluaciones[0].nota).toBe(99);
   });
 
   it("una nota de 0.0 válida hoy no se toca ni genera copia", () => {
@@ -526,12 +557,14 @@ describe("saneamiento: cualquier cambio de datos existentes exige copia del orig
     expect(r.datos.materias[0].evaluaciones[0].nota).toBe(0);
   });
 
-  it("datos antiguos (v0) con una nota fuera de rango guardan copia de migración Y de saneamiento", () => {
+  it("datos antiguos (v0) con una nota que no cabe: se migra con copia y la nota se conserva intacta", () => {
     const original = JSON.stringify({ materias: conEval({ nota: 99 }).materias, eventos: [] });
     const a = almacenFalso({ [CLAVE_DATOS]: original });
-    expect(cargarDatos(a)).toMatchObject({ estado: "ok", migrado: true, corregidos: 1 });
+    const r = cargarDatos(a);
+    expect(r).toMatchObject({ estado: "ok", migrado: true, corregidos: 0, descartados: 0 });
+    expect(r.datos.materias[0].evaluaciones[0].nota).toBe(99);
     expect(leerCopia(a, "migracion").crudo).toBe(original);
-    expect(leerCopia(a, "saneamiento").crudo).toBe(original);
+    expect(leerCopia(a, "saneamiento")).toBeNull(); // nada se corrigió: no hay qué recuperar aparte
   });
 });
 
@@ -569,17 +602,19 @@ describe("garantía: ningún campo existente desaparece o cambia sin ser detecta
   }
 
   const copiar = (x) => JSON.parse(JSON.stringify(x));
-  const baseValida = () => ({
-    schemaVersion: 1,
-    materias: [
-      { id: "m1", nombre: "Física", notaMinima: 3, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 30, nota: 4 }, { id: "e2", nombre: "P2", porcentaje: 70, nota: "" }] },
-      { id: "m2", nombre: "Química", notaMinima: 3.5, evaluaciones: [{ id: "e3", nombre: "Taller", porcentaje: 100, nota: 2.5 }] },
-    ],
-    eventos: [
-      { id: "v1", titulo: "Parcial", fecha: "2026-12-20", hora: "08:00", tipo: "Examen", prioridad: "Alta", descripcion: "Salón 3", completado: false },
-      { id: "v2", titulo: "Entrega", fecha: "2026-12-22", hora: "", tipo: "Entrega", prioridad: "Media", descripcion: "", completado: true },
-    ],
-  });
+  // Dos formas de datos válidos: la versión actual (con configuración) y la antigua (sin ella: se migra).
+  // Las notas mínimas no valen 3.0 en la antigua para que la migración («3.0 = usa la general») no cambie nada aquí.
+  const materiasBase = () => [
+    { id: "m1", nombre: "Física", notaMinima: 3.5, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 30, nota: 4 }, { id: "e2", nombre: "P2", porcentaje: 70, nota: "" }] },
+    { id: "m2", nombre: "Química", notaMinima: 2.5, evaluaciones: [{ id: "e3", nombre: "Taller", porcentaje: 100, nota: 2.5 }] },
+  ];
+  const eventosBase = () => [
+    { id: "v1", titulo: "Parcial", fecha: "2026-12-20", hora: "08:00", tipo: "Examen", prioridad: "Alta", descripcion: "Salón 3", completado: false },
+    { id: "v2", titulo: "Entrega", fecha: "2026-12-22", hora: "", tipo: "Entrega", prioridad: "Media", descripcion: "", completado: true },
+  ];
+  const baseValida = (antigua = false) => (antigua
+    ? { schemaVersion: 1, materias: materiasBase(), eventos: eventosBase() }
+    : { schemaVersion: SCHEMA_ACTUAL, configuracion: { escala: { min: 0, max: 100, aprobacion: 60, decimales: 0 }, formato: { separador: ",", mostrarEscala: true } }, materias: materiasBase(), eventos: eventosBase() });
   const basura = [99, -1, 0, 5, 3.5, "abc", "", null, true, false, {}, [], "4", { a: 1 }, [1, 2]];
 
   // Nodos (objetos) y hojas de un árbol, con su camino, para elegir dónde alterar.
@@ -622,8 +657,9 @@ describe("garantía: ningún campo existente desaparece o cambia sin ser detecta
     const azar = aleatorio(777);
     let sinCambios = 0;
     let conCambios = 0;
+    let migrados = 0;
     for (let i = 0; i < 3000; i += 1) {
-      const datos = alterar(baseValida(), azar);
+      const datos = alterar(baseValida(i % 2 === 0), azar);
       const crudo = JSON.stringify(datos);
       const a = almacenFalso({ [CLAVE_DATOS]: crudo });
       const r = cargarDatos(a);
@@ -631,6 +667,7 @@ describe("garantía: ningún campo existente desaparece o cambia sin ser detecta
       if (r.estado !== "ok") { expect(r.crudo).toBe(crudo); continue; }
       const original = JSON.parse(crudo);
       delete original.schemaVersion;
+      if (r.migrado) migrados += 1;
       if (r.descartados + r.corregidos === 0) {
         sinCambios += 1;
         const conservado = restringir(r.datos, original);
@@ -642,7 +679,8 @@ describe("garantía: ningún campo existente desaparece o cambia sin ser detecta
     }
     // El generador debe ejercitar ambos caminos; si no, la prueba no demostraría nada.
     expect(sinCambios).toBeGreaterThan(150);
-    expect(conCambios).toBeGreaterThan(1500);
+    expect(conCambios).toBeGreaterThan(800);
+    expect(migrados).toBeGreaterThan(100); // el camino de datos antiguos también se ejercita
   });
 });
 
@@ -657,7 +695,7 @@ describe("campos del objeto principal", () => {
   });
 
   it("el campo desconocido sigue recuperable en la copia aunque lo guardado ya no lo tenga", () => {
-    const original = JSON.stringify({ schemaVersion: 1, materias: [materia], eventos: [], preferencias: { tema: "oscuro" } });
+    const original = actual({ materias: [materia], eventos: [], preferencias: { tema: "oscuro" } });
     const a = almacenFalso({ [CLAVE_DATOS]: original });
     guardarDatos(cargarDatos(a).datos, a);
     expect(a.getItem(CLAVE_DATOS)).not.toContain("preferencias");
@@ -665,13 +703,136 @@ describe("campos del objeto principal", () => {
   });
 
   it("si no se puede guardar la copia, un campo desconocido en la raíz activa el modo protegido", () => {
-    const original = JSON.stringify({ schemaVersion: 1, materias: [], eventos: [], extra: 1 });
+    const original = actual({ materias: [], eventos: [], extra: 1 });
     const a = almacenFalso({ [CLAVE_DATOS]: original }, (k) => k === claveCopia("saneamiento"));
     expect(cargarDatos(a)).toMatchObject({ estado: "protegido", razon: "sin_copia", puedeGuardar: false });
     expect(a.getItem(CLAVE_DATOS)).toBe(original);
   });
 
   it("CAMPOS_RAIZ coincide con lo que realmente se guarda (si se añade un campo al guardado, hay que declararlo)", () => {
-    expect(Object.keys(JSON.parse(serializar({ materias: [], eventos: [] }))).sort()).toEqual([...CAMPOS_RAIZ].sort());
+    expect(Object.keys(JSON.parse(serializar({ materias: [], eventos: [], configuracion: config() }))).sort()).toEqual([...CAMPOS_RAIZ].sort());
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Migración 1 → 2: aparece la escala configurable
+// ---------------------------------------------------------------------------
+describe("migración 1 → 2: escala configurable", () => {
+  const eva = (nota, id = "e") => ({ id, nombre: "P", porcentaje: 50, nota });
+  const mat = (id, notaMinima, evaluaciones) => ({ id, nombre: `Materia ${id}`, notaMinima, evaluaciones });
+  const v1 = (materias) => JSON.stringify({ schemaVersion: 1, materias, eventos: [] });
+
+  it("sin notas fuera de 1.0–5.0: el cuaderno pasa a la escala predeterminada, sin tocar ninguna nota", () => {
+    const original = v1([mat("a", 3, [eva(4.5), eva(1)]), mat("b", 3.5, [eva(5)])]);
+    const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: original }));
+    expect(r).toMatchObject({ estado: "ok", migrado: true, versionOrigen: 1, corregidos: 0, descartados: 0 });
+    expect(r.datos.configuracion).toEqual({ escala: { min: 1, max: 5, aprobacion: 3, decimales: 1 }, formato: { separador: ".", mostrarEscala: false } });
+    expect(r.datos.materias.map((m) => m.evaluaciones.map((e) => e.nota))).toEqual([[4.5, 1], [5]]);
+  });
+
+  it("con un 0.0 registrado: se CONSERVA la escala 0.0–5.0 y no se cambia ninguna nota", () => {
+    const original = v1([mat("a", 3, [eva(0), eva(4)])]);
+    const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: original }));
+    expect(r.datos.configuracion.escala).toEqual({ min: 0, max: 5, aprobacion: 3, decimales: 1 });
+    expect(r.datos.materias[0].evaluaciones.map((e) => e.nota)).toEqual([0, 4]);
+  });
+
+  it("cualquier nota por debajo de 1.0 (aunque no sea 0) conserva la escala anterior", () => {
+    for (const nota of [0, 0.5, 0.99, -1]) {
+      const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([mat("a", 3, [eva(nota)])]) }));
+      expect(r.datos.configuracion.escala.min, String(nota)).toBe(0);
+    }
+    for (const nota of [1, 1.0, 1.01, 5]) {
+      const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([mat("a", 3, [eva(nota)])]) }));
+      expect(r.datos.configuracion.escala.min, String(nota)).toBe(1);
+    }
+  });
+
+  it("una nota por encima de 5.0 también impide cambiar de escala sin preguntar", () => {
+    const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([mat("a", 3, [eva(7)])]) }));
+    expect(r.datos.configuracion.escala).toEqual({ min: 0, max: 5, aprobacion: 3, decimales: 1 });
+    expect(r.datos.materias[0].evaluaciones[0].nota).toBe(7); // se conserva: ni se recorta ni se corrige
+  });
+
+  it("una nota mínima de materia que no cabe en 1.0–5.0 también conserva la escala anterior", () => {
+    const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([mat("a", 0.5, [eva(4)])]) }));
+    expect(r.datos.configuracion.escala.min).toBe(0);
+    expect(r.datos.materias[0].notaMinima).toBe(0.5);
+  });
+
+  it("la nota mínima igual a la general pasa a «usa la general»; las demás se conservan", () => {
+    const original = v1([mat("a", 3, [eva(4)]), mat("b", 3.5, [eva(4)]), mat("c", "3", [eva(4)]), mat("d", null, [eva(4)]), mat("e", 4, [eva(4)])]);
+    const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: original }));
+    expect(r.datos.materias.map((m) => m.notaMinima)).toEqual([null, 3.5, null, null, 4]);
+  });
+
+  it("también ocurre en la escala 0.0–5.0 conservada (la general sigue siendo 3.0)", () => {
+    const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([mat("a", 3, [eva(0)]), mat("b", 2.5, [eva(4)])]) }));
+    expect(r.datos.materias.map((m) => m.notaMinima)).toEqual([null, 2.5]);
+  });
+
+  it("el cuaderno vacío (sin materias) pasa a la escala predeterminada", () => {
+    expect(cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([]) })).datos.configuracion.escala.min).toBe(1);
+  });
+
+  it("deja copia exacta del original antes de migrar", () => {
+    const original = v1([mat("a", 3, [eva(0)])]);
+    const a = almacenFalso({ [CLAVE_DATOS]: original });
+    cargarDatos(a);
+    expect(leerCopia(a, "migracion").crudo).toBe(original);
+    expect(a.getItem(CLAVE_DATOS)).toBe(original);
+  });
+
+  it("si no se puede guardar la copia, no migra: modo protegido y datos intactos", () => {
+    const original = v1([mat("a", 3, [eva(4)])]);
+    const a = almacenFalso({ [CLAVE_DATOS]: original }, (k) => k === claveCopia("migracion"));
+    expect(cargarDatos(a)).toMatchObject({ estado: "protegido", razon: "sin_copia" });
+    expect(a.getItem(CLAVE_DATOS)).toBe(original);
+  });
+
+  it("un archivo de la versión 1 que ya trae «configuracion» no se migra: se protege en lugar de sobrescribirla", () => {
+    const original = JSON.stringify({ schemaVersion: 1, configuracion: { escala: { min: 0, max: 100 } }, materias: [], eventos: [] });
+    const a = almacenFalso({ [CLAVE_DATOS]: original });
+    expect(cargarDatos(a)).toMatchObject({ estado: "protegido", razon: "migracion_fallida", crudo: original });
+    expect(a.getItem(CLAVE_DATOS)).toBe(original);
+  });
+
+  it("migrar desde la versión 0 pasa por la 1 y llega a la 2", () => {
+    const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: JSON.stringify({ materias: [mat("a", 3, [eva(4)])], eventos: [] }) }));
+    expect(r).toMatchObject({ estado: "ok", migrado: true, versionOrigen: 0 });
+    expect(r.datos.configuracion.escala).toEqual({ min: 1, max: 5, aprobacion: 3, decimales: 1 });
+  });
+
+  it("al guardar y volver a cargar, ya no migra ni cambia nada", () => {
+    const a = almacenFalso({ [CLAVE_DATOS]: v1([mat("a", 3, [eva(0), eva(4)])]) });
+    const primera = cargarDatos(a);
+    guardarDatos(primera.datos, a);
+    const segunda = cargarDatos(a);
+    expect(segunda).toMatchObject({ migrado: false, descartados: 0, corregidos: 0 });
+    expect(segunda.datos).toEqual(primera.datos);
+  });
+
+  it("migrarAEscala es pura: no modifica lo que recibe", () => {
+    const entrada = { schemaVersion: 1, materias: [mat("a", 3, [eva(4)])], eventos: [] };
+    const copia = JSON.parse(JSON.stringify(entrada));
+    const salida = migrarAEscala(entrada);
+    expect(entrada).toEqual(copia);
+    expect(salida.materias[0]).not.toBe(entrada.materias[0]);
+    expect(salida.schemaVersion).toBe(2);
+  });
+
+  it("no revienta con datos de forma extraña: lo resuelve la limpieza posterior", () => {
+    expect(() => migrarAEscala({ schemaVersion: 1, materias: "x", eventos: [] })).not.toThrow();
+    expect(() => migrarAEscala({ schemaVersion: 1, materias: [null, 7, "x", [], { evaluaciones: 5 }], eventos: [] })).not.toThrow();
+    expect(cargarDatos(almacenFalso({ [CLAVE_DATOS]: JSON.stringify({ schemaVersion: 1, materias: "x", eventos: [] }) })).estado).toBe("protegido");
+  });
+
+  it("cada cuaderno recibe su propia copia de la configuración (no comparten objetos)", () => {
+    const a = cargarDatos(almacenFalso()).datos.configuracion;
+    const b = cargarDatos(almacenFalso()).datos.configuracion;
+    expect(a).toEqual(b);
+    expect(a).not.toBe(b);
+    expect(a.escala).not.toBe(b.escala);
+    expect(Object.isFrozen(a.escala)).toBe(false);
   });
 });
