@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { comoNumero } from "../../lib/datos.js";
-import { estaEnEscala } from "../../lib/escala.js";
+import { aprobacionValida } from "../../lib/escala.js";
 import { useConfiguracion } from "../../lib/useConfiguracion.js";
 import { C } from "../../tema.js";
 import { inputStyle } from "../ui.jsx";
@@ -12,7 +12,7 @@ export function CampoNotaMinima({ id, valor, onCommit }) {
   const { escala, fmt } = useConfiguracion();
   const propia = typeof valor === "number";
   const efectiva = propia ? valor : escala.aprobacion;
-  const fuera = !estaEnEscala(efectiva, escala);
+  const fuera = !aprobacionValida(efectiva, escala);
   const [texto, setTexto] = useState(String(efectiva));
   const alCambiar = (e) => {
     const bruto = e.target.value;
@@ -36,7 +36,11 @@ export function CampoNotaMinima({ id, valor, onCommit }) {
         onChange={alCambiar}
         onBlur={alSalir}
       />
-      {fuera && <span role="status" style={{ ...ayuda, color: C.red }} className="text-xs max-w-[11rem]">Fuera de la escala {fmt.rango}. No la cambié.</span>}
+      {fuera && (
+        <span role="status" style={{ ...ayuda, color: C.red }} className="text-xs max-w-[11rem]">
+          {efectiva <= escala.min ? `Debe ser mayor que ${fmt.minimo}.` : `Fuera de la escala ${fmt.rango}.`} No la cambié.
+        </span>
+      )}
       {propia ? (
         <button type="button" onClick={usarGeneral} style={{ ...ayuda, color: C.pine }} className="text-xs underline text-left w-fit tactil:min-h-[44px]">
           Usar la general ({fmt.notaSola(escala.aprobacion)})

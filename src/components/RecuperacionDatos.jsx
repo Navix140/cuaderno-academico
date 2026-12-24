@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Download, RotateCcw, ShieldAlert, Trash2, Upload } from "lucide-react";
 import { SCHEMA_ACTUAL, contenidoOriginal } from "../lib/almacenamiento.js";
+import { ESCALA_PREDETERMINADA } from "../lib/escala.js";
 import { descargarTexto, leerArchivoTexto } from "../lib/descarga.js";
 import { isoLocal } from "../lib/fechas.js";
 import { LIMITE_BYTES, leerRespaldo } from "../lib/respaldo.js";
@@ -72,7 +73,7 @@ export function RecuperacionDatos({ proteccion, onReintentar, onSalir }) {
   };
 
   const confirmarImportar = () => {
-    const ok = intentarSalir({ materias: pendiente.materias, eventos: pendiente.eventos });
+    const ok = intentarSalir({ materias: pendiente.materias, eventos: pendiente.eventos, configuracion: pendiente.configuracion ?? undefined });
     setPendiente(null);
     return ok;
   };
@@ -126,6 +127,7 @@ export function RecuperacionDatos({ proteccion, onReintentar, onSalir }) {
         <ModalImportar
           pendiente={pendiente}
           actual={VACIO}
+          escalaActual={ESCALA_PREDETERMINADA}
           avisoReemplazo="Antes de reemplazar, guardo una copia de tus datos actuales en este navegador."
           onConfirm={confirmarImportar}
           onCancel={() => setPendiente(null)}

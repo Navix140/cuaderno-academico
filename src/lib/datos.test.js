@@ -190,15 +190,20 @@ describe("analizarConfiguracion", () => {
   it.each([undefined, null, "x", 5, [], true])("si falta o no es un objeto (%j) usa la predeterminada y lo cuenta", (malo) => {
     const r = analizarConfiguracion(malo);
     expect(r.corregidos).toBe(1);
-    expect(r.config).toEqual({ escala: { min: 1, max: 5, aprobacion: 3, decimales: 1 }, formato: { separador: ".", mostrarEscala: false } });
+    expect(r.config).toEqual({ escala: { min: 0, max: 5, aprobacion: 3, decimales: 1 }, formato: { separador: ".", mostrarEscala: false } });
   });
   it("una escala incoherente se reemplaza entera y se cuenta; el formato válido se respeta", () => {
     const c = valida();
     c.escala.aprobacion = 99;
     const r = analizarConfiguracion(c);
     expect(r.corregidos).toBe(1);
-    expect(r.config.escala).toEqual({ min: 1, max: 5, aprobacion: 3, decimales: 1 });
+    expect(r.config.escala).toEqual({ min: 0, max: 5, aprobacion: 3, decimales: 1 });
     expect(r.config.formato).toEqual({ separador: ",", mostrarEscala: true });
+  });
+  it("una escala cuya nota para aprobar es la mínima se reemplaza y se cuenta", () => {
+    const c = valida();
+    c.escala.aprobacion = 0;
+    expect(analizarConfiguracion(c).corregidos).toBe(1);
   });
   it("una escala ausente dentro de una configuración se cuenta", () => {
     const r = analizarConfiguracion({ formato: { separador: ",", mostrarEscala: false } });

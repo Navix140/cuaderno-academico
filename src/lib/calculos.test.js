@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { calcularMateria } from "./calculos.js";
-import { ESCALA_CLASICA_0_5, ESCALA_PREDETERMINADA, clasificarNecesaria } from "./escala.js";
+import { ESCALA_PREDETERMINADA, clasificarNecesaria } from "./escala.js";
 
 // Las pruebas originales (nacidas con la escala 0–5) se conservan tal cual, ahora con la escala dicha explícitamente.
-const E05 = ESCALA_CLASICA_0_5;
+const E05 = ESCALA_PREDETERMINADA;
 
 const mat = (evaluaciones, notaMinima = 3.0) => ({ id: "m", nombre: "X", notaMinima, evaluaciones });
 const ev = (porcentaje, nota = "") => ({ id: Math.random().toString(), nombre: "e", porcentaje, nota });
@@ -159,9 +159,11 @@ describe("calcularMateria: el «piso» de la escala", () => {
     expect(r.notaMaxima).toBeCloseTo(2.6);
     expect(r.estadoKey).toBe("imposible");
   });
-  it("sin ninguna nota, ni siquiera una escala con piso asegura la materia", () => {
-    const e = { min: 1, max: 5, aprobacion: 1, decimales: 1 }; // aprobar es sacar lo mínimo
-    expect(calcularMateria(matEn(null, [ev(50), ev(50)]), e).estadoKey).not.toBe("aprobada");
+  it("sin ninguna nota no se declara aprobada, aunque la nota para aprobar sea muy baja", () => {
+    const e = { min: 1, max: 5, aprobacion: 1.1, decimales: 1 };
+    const r = calcularMateria(matEn(null, [ev(50), ev(50)]), e);
+    expect(r.estadoKey).toBe("bien");
+    expect(r.notaNecesaria).toBeCloseTo(1.1);
   });
   it("expone la nota mínima y la máxima posibles", () => {
     const r = calcularMateria(matEn(null, [ev(50, 4), ev(50)]), ESCALAS["1–7"]);
@@ -230,8 +232,17 @@ describe("calcularMateria: escalas que no son 0–5", () => {
     expect(calcularMateria(matEn(null, [ev(100, 6)], null), e).notaMinima).toBe(6);
     expect(calcularMateria({ evaluaciones: [ev(100, 6)] }, e).notaMinima).toBe(6);
   });
-  it("una nota mínima de 0 explícita no se confunde con «sin nota mínima»", () => {
-    expect(calcularMateria(matEn(null, [ev(100, 0)], 0), ESCALAS["0–5"]).estadoKey).toBe("aprobada");
+  it("una nota para aprobar propia de 0 NO es válida (aprobaría cualquiera): se señala, y no se confunde con «sin nota propia»", () => {
+    const r = calcularMateria(matEn(null, [ev(100, 0)], 0), ESCALAS["0–5"]);
+    expect(r.minimaFueraDeEscala).toBe(true);
+    expect(r.estadoKey).toBe("revisar");
+    expect(calcularMateria(matEn(null, [ev(100, 0)], null), ESCALAS["0–5"]).minimaFueraDeEscala).toBe(false); // null = usa la general
+  });
+  it("un 0.0 es una nota válida: cuenta en el cálculo y no pide revisar", () => {
+    const r = calcularMateria(matEn(null, [ev(50, 0), ev(50, 4)]), ESCALAS["0–5"]);
+    expect(r.fueraDeEscala).toEqual([]);
+    expect(r.notaAcumulada).toBeCloseTo(2);
+    expect(r.estadoKey).toBe("imposible"); // 2.0 y ya no queda nada por evaluar: la mínima era 3.0
   });
   it("los extremos de la escala son notas válidas", () => {
     for (const [nombre, e] of Object.entries(ESCALAS)) {
@@ -281,12 +292,12 @@ describe("calcularMateria: notas que no caben en la escala (nunca se recortan)",
     expect(materia).toEqual(copia);
   });
   it("una nota mínima propia fuera de la escala también pide revisar", () => {
-    for (const minima of [0.5, 6, -1, 99]) {
+    for (const minima of [0.5, 1, 6, -1, 99, 0]) {
       const r = calcularMateria(matEn(null, [ev(50, 4), ev(50)], minima), e);
       expect(r.minimaFueraDeEscala, String(minima)).toBe(true);
       expect(r.estadoKey, String(minima)).toBe("revisar");
     }
-    expect(calcularMateria(matEn(null, [ev(50, 4), ev(50)], 1), e).minimaFueraDeEscala).toBe(false);
+    expect(calcularMateria(matEn(null, [ev(50, 4), ev(50)], 1.5), e).minimaFueraDeEscala).toBe(false);
     expect(calcularMateria(matEn(null, [ev(50, 4), ev(50)], 5), e).minimaFueraDeEscala).toBe(false);
   });
   it("una materia sin evaluaciones pero con nota mínima fuera de la escala también pide revisar", () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  CAMPOS_RAIZ, CLAVE_DATOS, MIGRACIONES, SCHEMA_ACTUAL, cargarDatos, claveCopia, configuracionNueva, contenidoOriginal, esTextoSeguroParaArchivo, guardarCopia, guardarDatos, leerCopia, migrarAEscala, obtenerAlmacen, prepararReemplazo, serializar,
+  CAMPOS_RAIZ, CLAVE_DATOS, MIGRACIONES, SCHEMA_ACTUAL, cargarDatos, claveCopia, configuracionNueva, contenidoOriginal, datosDeCopia, describirCopia, MOTIVOS_COPIA, esTextoSeguroParaArchivo, guardarCopia, guardarDatos, leerCopia, migrarAEscala, obtenerAlmacen, prepararReemplazo, serializar,
 } from "./almacenamiento.js";
 
 // Almacén en memoria con la misma interfaz que localStorage. `falla(clave)` simula errores al escribir.
@@ -715,49 +715,42 @@ describe("campos del objeto principal", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Migración 1 → 2: aparece la escala configurable
+// Migración 1 → 2: aparece la escala configurable (la predeterminada es la de siempre: 0.0–5.0)
 // ---------------------------------------------------------------------------
 describe("migración 1 → 2: escala configurable", () => {
   const eva = (nota, id = "e") => ({ id, nombre: "P", porcentaje: 50, nota });
   const mat = (id, notaMinima, evaluaciones) => ({ id, nombre: `Materia ${id}`, notaMinima, evaluaciones });
   const v1 = (materias) => JSON.stringify({ schemaVersion: 1, materias, eventos: [] });
+  const ESCALA = { min: 0, max: 5, aprobacion: 3, decimales: 1 };
 
-  it("sin notas fuera de 1.0–5.0: el cuaderno pasa a la escala predeterminada, sin tocar ninguna nota", () => {
+  it("el cuaderno pasa a la escala 0.0–5.0 (la que ya usaba) con formato por defecto, sin tocar ninguna nota", () => {
     const original = v1([mat("a", 3, [eva(4.5), eva(1)]), mat("b", 3.5, [eva(5)])]);
     const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: original }));
     expect(r).toMatchObject({ estado: "ok", migrado: true, versionOrigen: 1, corregidos: 0, descartados: 0 });
-    expect(r.datos.configuracion).toEqual({ escala: { min: 1, max: 5, aprobacion: 3, decimales: 1 }, formato: { separador: ".", mostrarEscala: false } });
+    expect(r.datos.configuracion).toEqual({ escala: ESCALA, formato: { separador: ".", mostrarEscala: false } });
     expect(r.datos.materias.map((m) => m.evaluaciones.map((e) => e.nota))).toEqual([[4.5, 1], [5]]);
   });
 
-  it("con un 0.0 registrado: se CONSERVA la escala 0.0–5.0 y no se cambia ninguna nota", () => {
-    const original = v1([mat("a", 3, [eva(0), eva(4)])]);
-    const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: original }));
-    expect(r.datos.configuracion.escala).toEqual({ min: 0, max: 5, aprobacion: 3, decimales: 1 });
+  it("un 0.0 es una nota válida: se conserva y la escala es la misma, sin ninguna decisión que tomar", () => {
+    const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([mat("a", 3, [eva(0), eva(4)])]) }));
+    expect(r.datos.configuracion.escala).toEqual(ESCALA);
     expect(r.datos.materias[0].evaluaciones.map((e) => e.nota)).toEqual([0, 4]);
   });
 
-  it("cualquier nota por debajo de 1.0 (aunque no sea 0) conserva la escala anterior", () => {
-    for (const nota of [0, 0.5, 0.99, -1]) {
+  it("las notas que no caben en 0.0–5.0 (negativas o mayores que 5) se conservan tal cual: se señalan al calcular, no al migrar", () => {
+    for (const nota of [-1, 5.1, 7, 99]) {
       const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([mat("a", 3, [eva(nota)])]) }));
-      expect(r.datos.configuracion.escala.min, String(nota)).toBe(0);
-    }
-    for (const nota of [1, 1.0, 1.01, 5]) {
-      const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([mat("a", 3, [eva(nota)])]) }));
-      expect(r.datos.configuracion.escala.min, String(nota)).toBe(1);
+      expect(r.datos.configuracion.escala, String(nota)).toEqual(ESCALA);
+      expect(r.datos.materias[0].evaluaciones[0].nota, String(nota)).toBe(nota);
+      expect(r.corregidos, String(nota)).toBe(0);
     }
   });
 
-  it("una nota por encima de 5.0 también impide cambiar de escala sin preguntar", () => {
-    const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([mat("a", 3, [eva(7)])]) }));
-    expect(r.datos.configuracion.escala).toEqual({ min: 0, max: 5, aprobacion: 3, decimales: 1 });
-    expect(r.datos.materias[0].evaluaciones[0].nota).toBe(7); // se conserva: ni se recorta ni se corrige
-  });
-
-  it("una nota mínima de materia que no cabe en 1.0–5.0 también conserva la escala anterior", () => {
-    const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([mat("a", 0.5, [eva(4)])]) }));
-    expect(r.datos.configuracion.escala.min).toBe(0);
-    expect(r.datos.materias[0].notaMinima).toBe(0.5);
+  it("una nota mínima de materia que no es válida se conserva (se señala al calcular)", () => {
+    for (const minima of [0, 0.5, 6]) {
+      const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([mat("a", minima, [eva(4)])]) }));
+      expect(r.datos.materias[0].notaMinima, String(minima)).toBe(minima);
+    }
   });
 
   it("la nota mínima igual a la general pasa a «usa la general»; las demás se conservan", () => {
@@ -766,13 +759,8 @@ describe("migración 1 → 2: escala configurable", () => {
     expect(r.datos.materias.map((m) => m.notaMinima)).toEqual([null, 3.5, null, null, 4]);
   });
 
-  it("también ocurre en la escala 0.0–5.0 conservada (la general sigue siendo 3.0)", () => {
-    const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([mat("a", 3, [eva(0)]), mat("b", 2.5, [eva(4)])]) }));
-    expect(r.datos.materias.map((m) => m.notaMinima)).toEqual([null, 2.5]);
-  });
-
   it("el cuaderno vacío (sin materias) pasa a la escala predeterminada", () => {
-    expect(cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([]) })).datos.configuracion.escala.min).toBe(1);
+    expect(cargarDatos(almacenFalso({ [CLAVE_DATOS]: v1([]) })).datos.configuracion.escala).toEqual(ESCALA);
   });
 
   it("deja copia exacta del original antes de migrar", () => {
@@ -800,7 +788,7 @@ describe("migración 1 → 2: escala configurable", () => {
   it("migrar desde la versión 0 pasa por la 1 y llega a la 2", () => {
     const r = cargarDatos(almacenFalso({ [CLAVE_DATOS]: JSON.stringify({ materias: [mat("a", 3, [eva(4)])], eventos: [] }) }));
     expect(r).toMatchObject({ estado: "ok", migrado: true, versionOrigen: 0 });
-    expect(r.datos.configuracion.escala).toEqual({ min: 1, max: 5, aprobacion: 3, decimales: 1 });
+    expect(r.datos.configuracion.escala).toEqual(ESCALA);
   });
 
   it("al guardar y volver a cargar, ya no migra ni cambia nada", () => {
@@ -834,5 +822,52 @@ describe("migración 1 → 2: escala configurable", () => {
     expect(a).not.toBe(b);
     expect(a.escala).not.toBe(b.escala);
     expect(Object.isFrozen(a.escala)).toBe(false);
+  });
+});
+
+describe("copia del cambio de escala", () => {
+  const personalizada = { escala: { min: 0, max: 100, aprobacion: 60, decimales: 0 }, formato: { separador: ",", mostrarEscala: false } };
+  const estado = (configuracion) => ({ materias: [{ ...materia, notaMinima: null }], eventos: [evento], configuracion });
+
+  it("«escala» es uno de los motivos de copia", () => {
+    expect(MOTIVOS_COPIA).toContain("escala");
+  });
+  it("una copia de escala se puede leer de vuelta con todos sus datos validados", () => {
+    const a = almacenFalso();
+    expect(guardarCopia(a, "escala", serializar(estado(personalizada)))).toBe(true);
+    const datos = datosDeCopia(leerCopia(a, "escala"));
+    expect(datos.configuracion).toEqual(personalizada);
+    expect(datos.materias).toEqual(estado(personalizada).materias);
+    expect(datos.eventos).toEqual([evento]);
+  });
+  it("describirCopia da la escala y la fecha", () => {
+    const a = almacenFalso();
+    guardarCopia(a, "escala", serializar(estado(personalizada)), new Date("2026-12-10T15:00:00Z"));
+    const d = describirCopia(leerCopia(a, "escala"));
+    expect(d.escala).toEqual(personalizada.escala);
+    expect(d.formato).toEqual(personalizada.formato);
+    expect(d.guardadoEn.toISOString()).toBe("2026-12-10T15:00:00.000Z");
+  });
+  it("una copia ausente, dañada o con datos inválidos devuelve null y nunca lanza", () => {
+    expect(datosDeCopia(null)).toBeNull();
+    expect(datosDeCopia({ crudo: 5 })).toBeNull();
+    expect(datosDeCopia({ crudo: "{{{ no es json" })).toBeNull();
+    expect(datosDeCopia({ crudo: JSON.stringify({ schemaVersion: 99, materias: [], eventos: [] }) })).toBeNull();
+    expect(describirCopia({ crudo: "{{{" })).toBeNull();
+    expect(describirCopia(undefined)).toBeNull();
+  });
+  it("leer una copia no toca el almacenamiento real", () => {
+    const a = almacenEspia();
+    guardarCopia(a, "escala", serializar(estado(personalizada)));
+    const antes = a.escrituras.length;
+    datosDeCopia(leerCopia(a, "escala"));
+    describirCopia(leerCopia(a, "escala"));
+    expect(a.escrituras.length).toBe(antes);
+  });
+  it("la copia de escala es independiente de las demás (una no pisa a la otra)", () => {
+    const a = almacenFalso();
+    guardarCopia(a, "migracion", "uno");
+    guardarCopia(a, "escala", "dos");
+    expect(leerCopia(a, "migracion").crudo).toBe("uno");
   });
 });

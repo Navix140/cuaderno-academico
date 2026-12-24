@@ -189,3 +189,40 @@ describe("memoria del navegador", () => {
     expect(leerAnterior({ getItem() { throw new Error("bloqueado"); } })).toBeNull();
   });
 });
+
+describe("el respaldo y la copia «anterior» llevan la escala", () => {
+  const cfg = { escala: { min: 0, max: 100, aprobacion: 60, decimales: 0 }, formato: { separador: ",", mostrarEscala: true } };
+  const base = { materias: [{ id: "m", nombre: "X", notaMinima: null, evaluaciones: [] }], eventos: [] };
+
+  it("crearRespaldo incluye la configuración si se le da, y no inventa una si no", () => {
+    expect(crearRespaldo({ ...base, configuracion: cfg }).configuracion).toEqual(cfg);
+    expect("configuracion" in crearRespaldo(base)).toBe(false);
+  });
+  it("leerRespaldo devuelve la escala del respaldo cuando es válida", () => {
+    const r = leerRespaldo(JSON.stringify(crearRespaldo({ ...base, configuracion: cfg })));
+    expect(r.ok).toBe(true);
+    expect(r.configuracion).toEqual(cfg);
+    expect(r.escalaInvalida).toBe(false);
+  });
+  it("un respaldo sin escala (de versiones anteriores) sigue importándose: configuracion es null", () => {
+    const r = leerRespaldo(JSON.stringify(crearRespaldo(base)));
+    expect(r.ok).toBe(true);
+    expect(r.configuracion).toBeNull();
+    expect(r.escalaInvalida).toBe(false);
+  });
+  it("una escala inválida o incompleta en el respaldo se ignora (sin reemplazar la del estudiante) y se avisa", () => {
+    for (const mala of [{ escala: { min: 5, max: 1, aprobacion: 3, decimales: 1 }, formato: {} }, "x", { formato: cfg.formato }, { ...cfg, extra: 1 }]) {
+      const r = leerRespaldo(JSON.stringify({ ...crearRespaldo(base), configuracion: mala }));
+      expect(r.ok, JSON.stringify(mala)).toBe(true);
+      expect(r.configuracion, JSON.stringify(mala)).toBeNull();
+      expect(r.escalaInvalida, JSON.stringify(mala)).toBe(true);
+    }
+  });
+  it("la copia anterior guarda y devuelve la escala; una copia antigua sin escala devuelve null", () => {
+    const a = almacen();
+    expect(guardarAnterior({ ...base, configuracion: cfg }, new Date(), a)).toBe(true);
+    expect(leerAnterior(a).configuracion).toEqual(cfg);
+    const vieja = almacen({ "cuaderno-academico-anterior": JSON.stringify({ guardadoEn: new Date().toISOString(), materias: base.materias, eventos: [] }) });
+    expect(leerAnterior(vieja).configuracion).toBeNull();
+  });
+});
