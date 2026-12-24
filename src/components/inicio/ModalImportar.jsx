@@ -2,15 +2,29 @@ import { fmtFechaLarga, isoLocal } from "../../lib/fechas.js";
 import { contar } from "../../lib/respaldo.js";
 import { C } from "../../tema.js";
 import { Dialogo } from "../Dialogo.jsx";
+import { FORMATO_PREDETERMINADO, crearFormateador } from "../../lib/escala.js";
 import { BotonPrimario, BotonSecundario } from "../ui.jsx";
 
 /* ============================================================
    INICIO — confirmar la importación de un respaldo (vista previa)
    ============================================================ */
 const fuente = { fontFamily: "Inter, sans-serif" };
+const rangoDe = (escala) => crearFormateador({ escala, formato: FORMATO_PREDETERMINADO }).rango;
+// Qué dice el respaldo de su escala y qué pasará con la tuya (null si no hay nada que decir).
+function avisoDeEscala(pendiente, escalaActual) {
+  if (!escalaActual) return null;
+  const mia = `${rangoDe(escalaActual)}, se aprueba con ${escalaActual.aprobacion}`;
+  if (pendiente.escalaInvalida) return { tono: "atencion", texto: `La escala guardada en el respaldo no es válida, así que se mantiene la tuya (${mia}). Revisa que las notas tengan sentido en ella.` };
+  if (!pendiente.configuracion) return { tono: "atencion", texto: `Este respaldo no indica con qué escala se hicieron sus notas: se leerán con la tuya (${mia}).` };
+  const e = pendiente.configuracion.escala;
+  const igual = e.min === escalaActual.min && e.max === escalaActual.max && e.aprobacion === escalaActual.aprobacion;
+  return igual
+    ? null
+    : { tono: "atencion", texto: `Este respaldo usa otra escala (${rangoDe(e)}, se aprueba con ${e.aprobacion}) y la tuya es ${mia}. Al importar, tu cuaderno pasará a la escala del respaldo.` };
+}
 const resumen = (m, e) => `${contar(m, "materia", "materias")} y ${contar(e, "evento", "eventos")}`;
 
-export function ModalImportar({ pendiente, actual, onConfirm, onCancel, avisoReemplazo }) {
+export function ModalImportar({ pendiente, actual, escalaActual, onConfirm, onCancel, avisoReemplazo }) {
   const hayActual = actual.materias.length + actual.eventos.length > 0;
   const fecha = pendiente.exportadoEn;
   return (
@@ -27,6 +41,11 @@ export function ModalImportar({ pendiente, actual, onConfirm, onCancel, avisoRee
           Se omitieron {contar(pendiente.ignorados, "elemento", "elementos")} que no eran válidos.
         </p>
       )}
+
+      {(() => {
+        const a = avisoDeEscala(pendiente, escalaActual);
+        return a && <p role="note" style={{ color: C.ink, ...fuente }} className="text-sm font-medium">{a.texto}</p>;
+      })()}
 
       <p style={{ color: C.inkSoft, ...fuente }} className="text-sm">
         {avisoReemplazo ?? (hayActual

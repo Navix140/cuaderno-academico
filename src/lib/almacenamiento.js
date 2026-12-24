@@ -12,13 +12,11 @@
 //  5. Las migraciones son funciones puras: cada una convierte la versión N en la N+1.
 //
 // COPIAS DE SEGURIDAD — qué se conserva:
-//  Hay una clave por motivo ("migracion", "saneamiento", "reemplazo"). CADA MOTIVO CONSERVA
+//  Hay una clave por motivo ("migracion", "saneamiento", "reemplazo", "escala"). CADA MOTIVO CONSERVA
 //  ÚNICAMENTE LA COPIA MÁS RECIENTE: una segunda situación del mismo tipo reemplaza a la anterior.
 //  Un historial de copias y una pantalla para recuperarlas quedan para la Etapa 7.
 import { SEED_MATERIAS, analizarConfiguracion, analizarEventos, analizarMaterias } from "./datos.js";
-import {
-  CONFIGURACION_PREDETERMINADA, ESCALA_CLASICA_0_5, ESCALA_PREDETERMINADA, FORMATO_PREDETERMINADO, analizarCompatibilidad, comoNota,
-} from "./escala.js";
+import { CONFIGURACION_PREDETERMINADA, ESCALA_PREDETERMINADA, FORMATO_PREDETERMINADO, comoNota } from "./escala.js";
 
 export const CLAVE_DATOS = "cuaderno-academico";
 // Versión 0 = datos antiguos sin `schemaVersion` ({ materias, eventos }).
@@ -28,7 +26,7 @@ export const SCHEMA_ACTUAL = 2;
 // Una configuración nueva y sin compartir objetos (la constante está congelada).
 export const configuracionNueva = () => ({ escala: { ...CONFIGURACION_PREDETERMINADA.escala }, formato: { ...CONFIGURACION_PREDETERMINADA.formato } });
 
-export const MOTIVOS_COPIA = ["migracion", "saneamiento", "reemplazo"];
+export const MOTIVOS_COPIA = ["migracion", "saneamiento", "reemplazo", "escala"];
 export const claveCopia = (motivo) => `${CLAVE_DATOS}-copia-${motivo}`;
 
 // El navegador puede bloquear el almacenamiento: incluso LEER `localStorage` puede lanzar un error
@@ -42,10 +40,8 @@ export function obtenerAlmacen() {
 }
 
 // Versión 1 → 2: aparece la configuración de la escala.
-//  - Si ninguna nota ni nota mínima de materia queda fuera de la escala predeterminada (1.0–5.0), el
-//    cuaderno pasa a ella.
-//  - Si alguna no cabe (típicamente un 0.0), se CONSERVA la escala de siempre (0.0–5.0): no se toca
-//    ninguna nota ni se decide nada por la persona.
+//  - El cuaderno pasa a la escala predeterminada (0.0–5.0, se aprueba con 3.0), que es exactamente la que
+//    ya usaba: no cambia ninguna nota ni ningún resultado.
 //  - La nota mínima de cada materia que coincide con la general (3.0) pasa a «usa la general»
 //    (null); las que tienen otro valor lo conservan.
 export function migrarAEscala(datos) {
@@ -53,14 +49,13 @@ export function migrarAEscala(datos) {
   // en silencio perdería información, así que la migración se niega y los datos quedan protegidos.
   if (datos.configuracion !== undefined) throw new Error("Datos de la versión 1 con un campo «configuracion» inesperado");
   const materias = Array.isArray(datos.materias) ? datos.materias : null;
-  const escala = analizarCompatibilidad(materias, ESCALA_PREDETERMINADA).ok ? ESCALA_PREDETERMINADA : ESCALA_CLASICA_0_5;
   const nuevas = materias === null
     ? datos.materias
-    : materias.map((m) => (m && typeof m === "object" && comoNota(m.notaMinima) === escala.aprobacion ? { ...m, notaMinima: null } : m));
+    : materias.map((m) => (m && typeof m === "object" && comoNota(m.notaMinima) === ESCALA_PREDETERMINADA.aprobacion ? { ...m, notaMinima: null } : m));
   return {
     ...datos,
     schemaVersion: 2,
-    configuracion: { escala: { ...escala }, formato: { ...FORMATO_PREDETERMINADO } },
+    configuracion: { escala: { ...ESCALA_PREDETERMINADA }, formato: { ...FORMATO_PREDETERMINADO } },
     materias: nuevas,
   };
 }
@@ -221,4 +216,22 @@ export function esTextoSeguroParaArchivo(texto) {
 //    (JSON.parse del archivo devuelve exactamente el original).
 export function contenidoOriginal(crudo) {
   return esTextoSeguroParaArchivo(crudo) ? { texto: crudo, escapado: false } : { texto: JSON.stringify(crudo), escapado: true };
+}
+
+// Los datos completos y ya validados que guarda una copia (del motivo "escala"), o null si no hay copia
+// o no se puede leer con seguridad. Pasa por el mismo cargador que lo guardado: validación y migración incluidas.
+export function datosDeCopia(copia, ahora = new Date()) {
+  if (!copia || typeof copia.crudo !== "string") return null;
+  const memoria = new Map([[CLAVE_DATOS, copia.crudo]]);
+  const almacenTemporal = { getItem: (k) => (memoria.has(k) ? memoria.get(k) : null), setItem: (k, v) => { memoria.set(k, String(v)); } };
+  const r = cargarDatos(almacenTemporal, { ahora });
+  return r.estado === "ok" ? r.datos : null;
+}
+
+// Qué escala tenían los datos de una copia y cuándo se guardó (para mostrarlo), o null.
+export function describirCopia(copia) {
+  const datos = datosDeCopia(copia);
+  if (!datos) return null;
+  const fecha = new Date(copia.guardadoEn);
+  return { escala: datos.configuracion.escala, formato: datos.configuracion.formato, guardadoEn: Number.isNaN(fecha.getTime()) ? null : fecha };
 }

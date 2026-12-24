@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { BookOpen, CalendarDays, LayoutGrid } from "lucide-react";
-import { cargarDatos, configuracionNueva, guardarDatos, prepararReemplazo } from "./lib/almacenamiento.js";
-import { ESCALA_PREDETERMINADA, analizarCompatibilidad } from "./lib/escala.js";
+import { BookOpen, CalendarDays, LayoutGrid, Settings } from "lucide-react";
+import { cargarDatos, configuracionNueva, datosDeCopia, guardarCopia, guardarDatos, leerCopia, obtenerAlmacen, prepararReemplazo, serializar } from "./lib/almacenamiento.js";
 import { ConfiguracionProvider } from "./lib/useConfiguracion.js";
 import { descargarTexto } from "./lib/descarga.js";
 import { crearRespaldo, nombreArchivo } from "./lib/respaldo.js";
@@ -10,6 +9,7 @@ import { NotasModule } from "./components/notas/NotasModule.jsx";
 import { CalendarioModule } from "./components/calendario/CalendarioModule.jsx";
 import { Dashboard } from "./components/inicio/Dashboard.jsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
+import { AjustesModule } from "./components/ajustes/AjustesModule.jsx";
 import { AvisoDatos } from "./components/AvisoDatos.jsx";
 import { RecuperacionDatos } from "./components/RecuperacionDatos.jsx";
 import { Marca } from "./components/ui.jsx";
@@ -25,8 +25,8 @@ export default function App() {
   const [proteccion, setProteccion] = useState(null); // datos ilegibles o incompatibles: no se guarda nada
   // Estado del guardado: "normal" | "no_disponible" (el navegador lo bloquea) | "fallo" (no se pudo guardar) | "recuperado"
   const [estadoGuardado, setEstadoGuardado] = useState("normal");
+  const [copiaEscala, setCopiaEscala] = useState(null); // la copia que deja cada cambio de escala (para poder volver)
   const [saneado, setSaneado] = useState(null); // { corregidos, descartados } al abrir
-  const [avisoEscala, setAvisoEscala] = useState(null); // { tipo: "nueva" | "conservada", notas } tras pasar a la escala configurable
   const [focoMateriaId, setFocoMateriaId] = useState(null);
   const [focoFecha, setFocoFecha] = useState(null);
   const [accion, setAccion] = useState(null); // "nueva-materia" | "nuevo-evento" (desde Inicio)
@@ -37,9 +37,10 @@ export default function App() {
   const alternarEvento = (id) => setEventos((lista) => lista.map((e) => (e.id === id ? { ...e, completado: !e.completado } : e)));
 
   // Importar o restaurar un respaldo: reemplaza todo de una vez (el guardado automático lo persiste).
-  const reemplazarDatos = ({ materias: nuevasMaterias, eventos: nuevosEventos }) => {
+  const reemplazarDatos = ({ materias: nuevasMaterias, eventos: nuevosEventos, configuracion: nuevaConfiguracion }) => {
     setMaterias(nuevasMaterias);
     setEventos(nuevosEventos);
+    if (nuevaConfiguracion) setConfiguracion(nuevaConfiguracion); // los datos importados llegan con SU escala
   };
   const irAAccion = (id, a) => { setFocoMateriaId(null); setFocoFecha(null); setAccion(a); setTab(id); };
 
@@ -61,17 +62,11 @@ export default function App() {
     setMaterias(r.datos.materias);
     setEventos(r.datos.eventos);
     setConfiguracion(r.datos.configuracion);
+    setCopiaEscala(leerCopia(obtenerAlmacen(), "escala"));
     setProteccion(null);
     setPuedeGuardar(r.puedeGuardar);
     setEstadoGuardado(r.estado === "sin_acceso" ? "no_disponible" : "normal");
     setSaneado(r.estado === "ok" && r.descartados + r.corregidos > 0 ? { corregidos: r.corregidos, descartados: r.descartados } : null);
-    // Un cuaderno de antes de la escala configurable: se avisa a qué escala pasó (nunca se cambia una nota).
-    if (r.estado === "ok" && r.migrado && r.versionOrigen < 2) {
-      const compat = analizarCompatibilidad(r.datos.materias, ESCALA_PREDETERMINADA);
-      setAvisoEscala(compat.ok ? { tipo: "nueva", notas: 0 } : { tipo: "conservada", notas: compat.notas.length + compat.minimas.length });
-    } else {
-      setAvisoEscala(null);
-    }
     return true;
   };
 
@@ -103,6 +98,29 @@ export default function App() {
   }, [estadoGuardado]);
 
   const descargarRespaldoAhora = () => descargarTexto(nombreArchivo(), JSON.stringify(crearRespaldo({ materias, eventos }), null, 2));
+
+  // Cambiar la escala: antes se guarda una copia de TODO tal como está; sin copia no se cambia nada.
+  const aplicarCambioDeEscala = (nuevaConfiguracion, nuevasMaterias) => {
+    const almacen = obtenerAlmacen();
+    if (!guardarCopia(almacen, "escala", serializar({ materias, eventos, configuracion }))) return false;
+    setCopiaEscala(leerCopia(almacen, "escala"));
+    setMaterias(nuevasMaterias);
+    setConfiguracion(nuevaConfiguracion);
+    return true;
+  };
+  // Volver a los datos de la copia. Lo que había se guarda en su lugar, así que se puede ir y volver.
+  const deshacerCambioDeEscala = () => {
+    const almacen = obtenerAlmacen();
+    const datos = datosDeCopia(leerCopia(almacen, "escala"));
+    if (!datos) return false;
+    if (!guardarCopia(almacen, "escala", serializar({ materias, eventos, configuracion }))) return false;
+    setCopiaEscala(leerCopia(almacen, "escala"));
+    setMaterias(datos.materias);
+    setEventos(datos.eventos);
+    setConfiguracion(datos.configuracion);
+    return true;
+  };
+  const cambiarFormato = (formato) => setConfiguracion((c) => ({ ...c, formato }));
 
   // Salir del modo protegido (importar un respaldo o empezar de cero): primero se copia el original.
   const salirDeProteccion = (nuevos) => {
@@ -152,6 +170,7 @@ export default function App() {
             <Marca />
             <h1 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-xl tracking-tight">Cuaderno</h1>
           </div>
+          <div className="flex items-center gap-1">
           <nav aria-label="Principal" className="hidden sm:flex items-center gap-1">
             {NAV.map(({ id, label, icon: Icon }) => (
               <button
@@ -169,6 +188,17 @@ export default function App() {
               </button>
             ))}
           </nav>
+          <button
+            onClick={() => irATab("ajustes")}
+            aria-label="Ajustes"
+            aria-current={tab === "ajustes" ? "page" : undefined}
+            title="Ajustes"
+            style={{ color: tab === "ajustes" ? C.white : C.inkSoft, background: tab === "ajustes" ? C.pine : "transparent" }}
+            className="inline-flex items-center justify-center rounded-control w-9 h-9 tactil:w-11 tactil:h-11 transition-colors hover:opacity-90"
+          >
+            <Settings size={17} />
+          </button>
+          </div>
         </div>
         <AvisoDatos
           estado={proteccion ? "normal" : estadoGuardado}
@@ -178,8 +208,6 @@ export default function App() {
           onReintentar={intentarGuardar}
           onCerrarRecuperado={() => setEstadoGuardado("normal")}
           onCerrarSaneado={() => setSaneado(null)}
-          escala={proteccion ? null : avisoEscala}
-          onCerrarEscala={() => setAvisoEscala(null)}
         />
       </header>
 
@@ -192,6 +220,11 @@ export default function App() {
             <RecuperacionDatos proteccion={proteccion} onReintentar={cargar} onSalir={salirDeProteccion} />
           ) : tab === "inicio" ? (
             <Dashboard materias={materias} eventos={eventos} irATab={irATab} irAMateria={irAMateria} irAFecha={irAFecha} irAAccion={irAAccion} onReemplazar={reemplazarDatos} onAlternarEvento={alternarEvento} />
+          ) : tab === "ajustes" ? (
+            <AjustesModule
+              materias={materias} configuracion={configuracion} copiaEscala={copiaEscala}
+              onAplicar={aplicarCambioDeEscala} onFormato={cambiarFormato} onDeshacer={deshacerCambioDeEscala}
+            />
           ) : tab === "notas" ? (
             <NotasModule materias={materias} setMaterias={setMaterias} focoInicial={focoMateriaId} accionInicial={accion} />
           ) : (

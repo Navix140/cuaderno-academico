@@ -1,6 +1,6 @@
 // Cálculos puros de notas: sin efectos secundarios ni dependencias de React.
 // Todo se calcula con la escala que se recibe (mínimo, máximo y nota para aprobar): nada de 0, 5 o 3 fijos.
-import { clasificarNecesaria, comoNota, estaEnEscala, exigirEscala, notaMinimaDe, tolerancia } from "./escala.js";
+import { aprobacionValida, clasificarNecesaria, comoNota, estaEnEscala, exigirEscala, notaMinimaDe, tolerancia } from "./escala.js";
 
 export function calcularMateria(materia, escala) {
   exigirEscala(escala); // sin escala no hay cálculo: nunca se asume una
@@ -62,7 +62,7 @@ export function calcularMateria(materia, escala) {
   }
 
   // Si algo de lo registrado no cabe en la escala, el estado no es confiable: se pide revisar.
-  const minimaFueraDeEscala = !estaEnEscala(notaMinima, escala);
+  const minimaFueraDeEscala = !aprobacionValida(notaMinima, escala);
   if (fueraDeEscala.length > 0 || minimaFueraDeEscala) {
     estadoKey = "revisar";
     notaNecesaria = null;

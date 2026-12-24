@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { saludoPorHora, resumenAgenda, agruparPorDia, fraseResumen, cuandoRelativo, ordenarPorAtencion, datoDestacado, actividades } from "./inicioVista.js";
 import { calcularMateria } from "./calculos.js";
-import { ESCALA_CLASICA_0_5, FORMATO_PREDETERMINADO, crearFormateador } from "./escala.js";
+import { ESCALA_PREDETERMINADA, FORMATO_PREDETERMINADO, crearFormateador } from "./escala.js";
 
-const E05 = ESCALA_CLASICA_0_5;
+const E05 = ESCALA_PREDETERMINADA;
 const F05 = crearFormateador({ escala: E05, formato: FORMATO_PREDETERMINADO });
 import { fechaConDia, etiquetaDia } from "./fechas.js";
 

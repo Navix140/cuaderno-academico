@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { calcularMateria } from "./calculos.js";
-import { ESCALA_CLASICA_0_5, FORMATO_PREDETERMINADO, crearFormateador } from "./escala.js";
+import { ESCALA_PREDETERMINADA, FORMATO_PREDETERMINADO, crearFormateador } from "./escala.js";
 import { mensajeMateria, proyeccion, notaInicialSimulador, segmentosEvaluaciones } from "./materiaVista.js";
 
 // Las pruebas originales (nacidas con la escala 0–5) se conservan con esa escala dicha explícitamente.
-const E05 = ESCALA_CLASICA_0_5;
+const E05 = ESCALA_PREDETERMINADA;
 const F05 = crearFormateador({ escala: E05, formato: FORMATO_PREDETERMINADO });
 
 const mat = (evaluaciones, notaMinima = 3.0) => ({ id: "m", nombre: "X", notaMinima, evaluaciones });
@@ -88,8 +88,14 @@ describe("estado «revisar» y otras escalas", () => {
     const r = msg15(m15([ev(30, 0, "a"), ev(30, 99, "b"), ev(40, 4, "c")]));
     expect(r.detalle).toBe("Hay 2 notas fuera de la escala 1.0–5.0: no las conté en el cálculo ni las cambié. Corrígelas para ver tu estado real.");
   });
-  it("una nota mínima propia fuera de la escala también se explica", () => {
-    expect(msg15(m15([ev(50, 4, "a")], 0.5)).detalle).toContain("La nota mínima de esta materia (0.5) está fuera de la escala 1.0–5.0.");
+  it("una nota para aprobar propia igual o menor que la mínima de la escala se explica", () => {
+    expect(msg15(m15([ev(50, 4, "a")], 0.5)).detalle).toContain("La nota para aprobar de esta materia (0.5) debe ser mayor que la mínima de la escala (1.0).");
+    expect(msg15(m15([ev(50, 4, "a")], 1)).detalle).toContain("(1.0) debe ser mayor que la mínima de la escala (1.0).");
+    const f05 = crearFormateador({ escala: E05, formato: FORMATO_PREDETERMINADO });
+    expect(mensajeMateria(m15([ev(50, 4, "a")], 0), calcularMateria(m15([ev(50, 4, "a")], 0), E05), f05).detalle).toContain("(0.0) debe ser mayor que la mínima de la escala (0.0).");
+  });
+  it("una nota mínima propia por encima del máximo se explica como fuera de la escala", () => {
+    expect(msg15(m15([ev(50, 4, "a")], 6)).detalle).toContain("La nota mínima de esta materia (6.0) está fuera de la escala 1.0–5.0.");
   });
   it("también con la materia vacía", () => {
     expect(msg15(m15([], 99)).titulo).toBe("Revisa tus notas");
@@ -124,11 +130,11 @@ describe("estado «revisar» y otras escalas", () => {
     const imposible = calcularMateria(m15([ev(60, 10, "a"), ev(40, "", "b")]), e);
     expect(notaInicialSimulador(imposible, 60, e)).toBe(100);
   });
-  it("el simulador arranca dentro de la escala, también cuando la nota mínima es el piso", () => {
-    const e = { min: 1, max: 5, aprobacion: 1, decimales: 1 };
+  it("el simulador arranca dentro de la escala, también cuando la nota para aprobar es casi el piso", () => {
+    const e = { min: 1, max: 5, aprobacion: 1.1, decimales: 1 };
     const calc = calcularMateria(m15([ev(100, "", "a")]), e);
-    expect(notaInicialSimulador(calc, 1, e)).toBeGreaterThanOrEqual(1);
-    expect(notaInicialSimulador(calc, 1, e)).toBeLessThanOrEqual(5);
+    expect(notaInicialSimulador(calc, 1.1, e)).toBeGreaterThanOrEqual(1);
+    expect(notaInicialSimulador(calc, 1.1, e)).toBeLessThanOrEqual(5);
   });
   it("con decimales distintos de uno el arranque se redondea a esos decimales", () => {
     const e = { min: 0, max: 20, aprobacion: 10, decimales: 2 };

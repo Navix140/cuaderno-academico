@@ -1,5 +1,4 @@
 import { Check, Download, Info, RefreshCw, ShieldAlert, X } from "lucide-react";
-import { ESCALA_CLASICA_0_5, ESCALA_PREDETERMINADA, FORMATO_PREDETERMINADO, crearFormateador } from "../lib/escala.js";
 import { C } from "../tema.js";
 import { BotonPrimario, BotonSecundario } from "./ui.jsx";
 
@@ -10,8 +9,6 @@ import { BotonPrimario, BotonSecundario } from "./ui.jsx";
                     NO desaparece hasta que un guardado se comprueba bien.
    - recuperado:    el guardado volvió a funcionar (se puede cerrar).
    - saneado:       al abrir, se corrigieron o quitaron datos inválidos; la copia del original quedó guardada.
-   - escala:        el cuaderno pasó a la escala configurable: a la predeterminada (1.0–5.0) o, si ya tenía
-                    notas que no caben en ella, se mantuvo la de siempre (0.0–5.0). Ninguna nota cambia.
    ============================================================ */
 const fuente = { fontFamily: "Inter, sans-serif" };
 
@@ -32,9 +29,8 @@ function Franja({ tono, icono: Icono, titulo, role, children, acciones }) {
 }
 
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
-const rangoDe = (escala) => crearFormateador({ escala, formato: FORMATO_PREDETERMINADO }).rango;
 
-export function AvisoDatos({ estado, saneado, escala, hayDatos, onDescargar, onReintentar, onCerrarRecuperado, onCerrarSaneado, onCerrarEscala }) {
+export function AvisoDatos({ estado, saneado, hayDatos, onDescargar, onReintentar, onCerrarRecuperado, onCerrarSaneado }) {
   const descargar = (
     <BotonPrimario onClick={onDescargar} disabled={!hayDatos}><Download size={15} /> Descargar respaldo ahora</BotonPrimario>
   );
@@ -67,26 +63,6 @@ export function AvisoDatos({ estado, saneado, escala, hayDatos, onDescargar, onR
           acciones={<BotonSecundario onClick={onCerrarRecuperado}><X size={15} /> Cerrar</BotonSecundario>}
         >
           Comprobé que tus datos actuales se guardaron correctamente.
-        </Franja>
-      )}
-      {escala?.tipo === "nueva" && (
-        <Franja
-          tono="info" icono={Info} role="status"
-          titulo={`Tu cuaderno ahora usa la escala ${rangoDe(ESCALA_PREDETERMINADA)}`}
-          acciones={<BotonSecundario onClick={onCerrarEscala}><Check size={15} /> Entendido</BotonSecundario>}
-        >
-          La nota mínima para aprobar es {crearFormateador({ escala: ESCALA_PREDETERMINADA, formato: FORMATO_PREDETERMINADO }).notaSola(ESCALA_PREDETERMINADA.aprobacion)}.
-          {" "}No cambié ninguna de tus notas.
-        </Franja>
-      )}
-      {escala?.tipo === "conservada" && (
-        <Franja
-          tono="info" icono={Info} role="status"
-          titulo={`Mantuve tu escala ${rangoDe(ESCALA_CLASICA_0_5)}`}
-          acciones={<BotonSecundario onClick={onCerrarEscala}><Check size={15} /> Entendido</BotonSecundario>}
-        >
-          La escala predeterminada ahora es {rangoDe(ESCALA_PREDETERMINADA)}, pero tienes {plural(escala.notas, "valor", "valores")} (notas o notas mínimas)
-          que no caben en ella, así que dejé la de siempre. No cambié ninguna nota.
         </Franja>
       )}
       {saneado && (

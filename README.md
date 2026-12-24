@@ -23,11 +23,18 @@ Que cada estudiante pueda adaptar la aplicación a la forma en que le califican 
 - Crear materias, cada una con su propia estructura de evaluaciones (por ejemplo, tres cortes del 30 %, 30 % y 40 %, o parcial, talleres, proyecto y examen final).
 - Agregar, renombrar, modificar y eliminar evaluaciones sin límite fijo; cada una tiene nombre, porcentaje y una nota (o queda pendiente).
 - Validación de porcentajes en tiempo real: avisa cuando la distribución está completa, cuando falta distribuir una parte o cuando supera el 100 %.
-- **Escala de calificación:** por defecto de 1.0 a 5.0 (se aprueba con 3.0, un decimal). La nota mínima para aprobar es una general del cuaderno y cada materia puede tener la suya («Usar la general» vuelve a la del cuaderno). Todo cálculo, indicador, campo y medidor usa la escala configurada, sin valores fijos; la pantalla para cambiarla llega en la siguiente parte de esta etapa.
+- **Escala de calificación:** por defecto de 0.0 a 5.0 (se aprueba con 3.0, un decimal). Un 0.0 es una nota que se puede haber sacado y siempre puede digitarse; lo que no puede ser 0 es la **nota para aprobar**, que debe ser mayor que la mínima de la escala. La nota mínima para aprobar es una general del cuaderno y cada materia puede tener la suya («Usar la general» vuelve a la del cuaderno). Todo cálculo, indicador, campo y medidor usa la escala configurada, sin valores fijos. La escala se cambia en **Ajustes** (el engranaje del encabezado).
 - **Panel de estado** con un mensaje según la situación y la nota necesaria en grande.
 - **Medidor que también es el simulador** (se dibuja con la escala del cuaderno): zonas de dificultad, marca de lo que necesitas y «Nota proyectada» en vivo; es solo un ensayo y no modifica las notas reales.
 - **Barra de evaluaciones:** una columna por evaluación (ancho = su porcentaje, altura = su nota) con la línea de la nota mínima; al tocarla se salta a su campo.
 - Los porcentajes se limitan al rango 0–100 mientras se escriben. **Las notas nunca se recortan:** si una nota no cabe en la escala se conserva tal cual, se señala junto al campo, se deja fuera del cálculo y la materia pasa a «Revisa tus notas» hasta que la corrijas.
+
+### Ajustes
+
+- **Escala de calificación configurable:** nota mínima y máxima de la escala, nota mínima para aprobar y decimales permitidos (0.0–5.0, 1.0–5.0, 0–10, 0–100, 1–7 o cualquiera que necesites; hay botones para las más usadas). Todo se valida mientras escribes: la máxima debe ser mayor que la mínima, la nota para aprobar mayor que la mínima de la escala y sin más decimales de los permitidos.
+- **Formato de las notas:** separador decimal (punto o coma) y mostrar o no la escala junto a la nota («4,2 / 5»). Solo cambia cómo se ven los números, no las notas.
+- **Cambiar de escala con notas ya registradas:** antes de aplicar se muestra una vista previa con ejemplos reales de tus notas y eliges entre **convertirlas proporcionalmente** (3.5 de 0–5 pasa a 70 de 0–100) o **conservar sus valores**. Si al conservar alguna nota (o nota para aprobar de una materia) no cabe en la escala nueva, tienes que decidir qué hacer con cada una (llevarla al límite o dejarla sin nota) y no se puede aplicar hasta resolverlas todas: nunca queda una configuración incoherente. Cambiar solo la nota para aprobar, los decimales o el formato no reinterpreta ninguna nota y se aplica directo.
+- **Volver atrás:** antes de cada cambio de escala se guarda una copia de todos tus datos tal como estaban. En Ajustes puedes volver a ella; lo que tenías en ese momento queda guardado en su lugar, así que se puede ir y volver sin perder nada. Si no se puede guardar la copia, no se cambia nada.
 
 ### Calendario
 
@@ -76,10 +83,10 @@ El estado se decide por la **posición de lo que necesitas dentro del rango** de
 | Necesitas mejorar | Entre el 60 % y el 80 % del rango. |
 | En riesgo | Por encima del 80 % del rango. |
 | Ya no es posible aprobar | Ni con la nota máxima de la escala en todo lo pendiente se alcanza la nota mínima. |
-| Revisa tus notas | Hay notas (o una nota mínima de materia) que no caben en la escala. No se cambian ni se cuentan; hay que corregirlas. |
+| Revisa tus notas | Hay notas que no caben en la escala, o una nota para aprobar de materia fuera de la escala o igual a la mínima de la escala. No se cambian ni se cuentan; hay que corregirlas. |
 | Sin evaluaciones | La materia todavía no tiene evaluaciones. |
 
-En 0.0–5.0 los cortes del 60 % y el 80 % son los 3.0 y 4.0 de siempre; en la escala predeterminada 1.0–5.0 son 3.4 y 4.2.
+En la escala predeterminada 0.0–5.0 los cortes del 60 % y el 80 % son los 3.0 y 4.0 de siempre; en una escala 1.0–5.0 serían 3.4 y 4.2.
 
 **Redondeo:** las notas se guardan exactamente como se escriben y los cálculos usan precisión completa; el redondeo solo afecta a lo que se muestra (la mitad sube). Los resultados calculados se muestran con al menos 2 decimales, y «lo que necesitas» se redondea hacia arriba para no quedarse corto.
 
@@ -150,6 +157,7 @@ cuaderno-academico/
     │   └── calendario/          # Cuadrícula del mes, eventos y formulario
     └── lib/                     # Lógica pura, sin React, con sus pruebas (*.test.js)
         ├── escala.js            # Escala de calificación: validación, redondeo, formato, umbrales (única fuente de verdad)
+        ├── cambioEscala.js      # Cambiar de escala: conversión proporcional, vista previa y decisiones
         ├── calculos.js          # Cálculo de notas y estados (siempre con la escala recibida)
         ├── useConfiguracion.js  # Contexto que reparte la configuración a la interfaz
         ├── datos.js             # Modelo de datos y validación de lo guardado
@@ -172,11 +180,11 @@ cuaderno-academico/
 ### Protección de los datos
 
 - Lo guardado lleva un número de versión (`schemaVersion`) y se actualiza con migraciones controladas. **Leer nunca escribe**: los datos solo se vuelven a guardar cuando la carga fue sana.
-- La versión 2 de lo guardado incluye la **configuración de la escala**. Al abrir un cuaderno de antes: si ninguna nota ni nota mínima de materia queda fuera de 1.0–5.0, pasa a esa escala; si alguna no cabe (por ejemplo un 0.0), **conserva 0.0–5.0**. En los dos casos se avisa, no se cambia ninguna nota y antes se guarda una copia del original. La nota mínima de cada materia que era igual a la general (3.0) pasa a «usa la general».
-- El archivo de respaldo todavía **no incluye la escala**: lo que se importa se interpreta con la escala del cuaderno donde se importa, y las notas que no quepan se señalan sin recortarse. Incluir la escala en el respaldo está previsto para una etapa posterior.
+- La versión 2 de lo guardado incluye la **configuración de la escala**. Al abrir un cuaderno de antes pasa a la escala 0.0–5.0 que ya usaba, así que no cambia ninguna nota ni ningún resultado; antes se guarda una copia del original. La nota mínima de cada materia que era igual a la general (3.0) pasa a «usa la general».
+- **El respaldo y la copia «anterior» llevan la escala del cuaderno.** Un respaldo hecho con otra escala avisa antes de importar (y, al confirmar, el cuaderno pasa a esa escala); un respaldo sin escala (de versiones anteriores) se lee con la tuya y se señala cualquier nota que no quepa. Un respaldo con una escala inválida se importa sin ella, conservando la tuya.
 - Si los datos están dañados, son de una versión más nueva o no se pueden actualizar, la app **no guarda nada** y muestra la pantalla «Protegimos tus datos», donde puedes descargar tus datos originales, importar un respaldo o empezar de cero.
 - Antes de cambiar cualquier cosa de lo guardado (actualizar el formato, quitar elementos inválidos, **corregir un valor existente**, como una nota fuera de rango, o descartar un campo que la app no conoce, en cualquier nivel de los datos) se guarda una copia del original, idéntica al texto guardado. Si esa copia no se puede guardar, no se cambia nada.
-- Las copias viven en el `localStorage` del navegador, una por motivo: `cuaderno-academico-copia-migracion`, `cuaderno-academico-copia-saneamiento` y `cuaderno-academico-copia-reemplazo` (antes de importar un respaldo o empezar de cero desde la pantalla de recuperación). **Cada motivo conserva únicamente la copia más reciente**: una segunda situación del mismo tipo reemplaza a la anterior. Un historial de copias y una pantalla para recuperarlas están previstos para una etapa futura.
+- Las copias viven en el `localStorage` del navegador, una por motivo: `cuaderno-academico-copia-migracion`, `cuaderno-academico-copia-saneamiento`, `cuaderno-academico-copia-reemplazo` (antes de importar un respaldo o empezar de cero desde la pantalla de recuperación) y `cuaderno-academico-copia-escala` (antes de cada cambio de escala; es la que usa «Volver a los datos de antes» en Ajustes). **Cada motivo conserva únicamente la copia más reciente**: una segunda situación del mismo tipo reemplaza a la anterior. Un historial de copias y una pantalla para recuperarlas están previstos para una etapa futura.
 - Si el navegador no permite guardar (almacenamiento bloqueado, modo privado o sin espacio), la app muestra un aviso visible en la parte superior, con la opción de descargar un respaldo. El aviso solo desaparece cuando se comprueba que el guardado vuelve a funcionar.
 - Al importar un respaldo, se guarda antes una copia de tus datos actuales para poder volver atrás. Si esa copia nueva no se puede crear, **no se importa nada, tus datos quedan intactos y la copia anterior que ya existiera no se borra**. Si el cuaderno está vacío no hay nada que proteger: no se crea copia y tampoco se pisa la anterior.
 

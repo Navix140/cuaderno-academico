@@ -7,6 +7,7 @@ import {
   leerAnterior, leerRespaldo, leerUltimoRespaldo, nombreArchivo,
 } from "../../lib/respaldo.js";
 import { useConfirmar } from "../../lib/useConfirmar.js";
+import { useConfiguracion } from "../../lib/useConfiguracion.js";
 import { useHoy } from "../../lib/useHoy.js";
 import { C, SUPERFICIE } from "../../tema.js";
 import { BotonPrimario, BotonSecundario } from "../ui.jsx";
@@ -28,6 +29,7 @@ const fechaCopia = (iso) => {
 const resumen = (m, e) => `${contar(m, "materia", "materias")} y ${contar(e, "evento", "eventos")}`;
 
 export function PanelRespaldo({ materias, eventos, onReemplazar }) {
+  const { configuracion } = useConfiguracion(); // la escala viaja con el respaldo y con la copia «anterior»
   const hoy = useHoy();
   const selector = useRef(null);
   const [ultimo, setUltimo] = useState(() => leerUltimoRespaldo());
@@ -42,7 +44,7 @@ export function PanelRespaldo({ materias, eventos, onReemplazar }) {
 
   const exportar = () => {
     const ahora = new Date();
-    descargarTexto(nombreArchivo(ahora), JSON.stringify(crearRespaldo({ materias, eventos }, ahora), null, 2));
+    descargarTexto(nombreArchivo(ahora), JSON.stringify(crearRespaldo({ materias, eventos, configuracion }, ahora), null, 2));
     const fecha = isoLocal(ahora);
     guardarUltimoRespaldo(fecha);
     setUltimo(fecha);
@@ -70,7 +72,7 @@ export function PanelRespaldo({ materias, eventos, onReemplazar }) {
   const confirmarImportacion = () => {
     // Solo hay algo que proteger si ya tienes datos. Sin datos no se crea copia y NO se toca la que exista
     // (guardar una copia vacía encima destruiría una copia útil).
-    if (hayDatos && !guardarAnterior({ materias, eventos })) {
+    if (hayDatos && !guardarAnterior({ materias, eventos, configuracion })) {
       // No se pudo crear la copia nueva: no se importa nada, tus datos siguen intactos y la copia
       // anterior (si había) NO se borra: es una posibilidad de recuperación que no debemos perder.
       const conservada = leerAnterior() !== null;
@@ -82,14 +84,14 @@ export function PanelRespaldo({ materias, eventos, onReemplazar }) {
       return;
     }
     setAnterior(leerAnterior());
-    onReemplazar({ materias: pendiente.materias, eventos: pendiente.eventos });
+    onReemplazar({ materias: pendiente.materias, eventos: pendiente.eventos, configuracion: pendiente.configuracion ?? undefined });
     setMensaje({ tipo: "ok", texto: `Listo: se importaron ${resumen(pendiente.materias.length, pendiente.eventos.length)}.` });
     setPendiente(null);
   };
 
   const volverALoAnterior = () => {
     if (!armado) return setArmado(true);
-    onReemplazar({ materias: anterior.materias, eventos: anterior.eventos });
+    onReemplazar({ materias: anterior.materias, eventos: anterior.eventos, configuracion: anterior.configuracion ?? undefined });
     borrarAnterior();
     setMensaje({ tipo: "ok", texto: `Se restauraron los datos de antes de importar (${resumen(anterior.materias.length, anterior.eventos.length)}).` });
     setAnterior(null);
@@ -148,7 +150,7 @@ export function PanelRespaldo({ materias, eventos, onReemplazar }) {
       </p>
 
       {pendiente && (
-        <ModalImportar pendiente={pendiente} actual={{ materias, eventos }} onConfirm={confirmarImportacion} onCancel={() => setPendiente(null)} />
+        <ModalImportar pendiente={pendiente} actual={{ materias, eventos }} escalaActual={configuracion.escala} onConfirm={confirmarImportacion} onCancel={() => setPendiente(null)} />
       )}
     </section>
   );

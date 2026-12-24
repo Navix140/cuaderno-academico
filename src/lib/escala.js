@@ -9,11 +9,10 @@
 export const MAX_DECIMALES = 4;
 export const SEPARADORES = [".", ","];
 
-// Predeterminada: 1.0 a 5.0, se aprueba con 3.0, un decimal.
-export const ESCALA_PREDETERMINADA = Object.freeze({ min: 1, max: 5, aprobacion: 3, decimales: 1 });
-// La escala que usaba el cuaderno antes de que fuera configurable (0.0 a 5.0). Se conserva
-// cuando un cuaderno ya tiene notas que no caben en la predeterminada.
-export const ESCALA_CLASICA_0_5 = Object.freeze({ min: 0, max: 5, aprobacion: 3, decimales: 1 });
+// Predeterminada: 0.0 a 5.0, se aprueba con 3.0, un decimal. El 0.0 es una nota que se puede haber sacado
+// de verdad, así que siempre debe poder digitarse. Lo que NO puede ser 0 es la nota para aprobar:
+// ver validarEscala y aprobacionValida.
+export const ESCALA_PREDETERMINADA = Object.freeze({ min: 0, max: 5, aprobacion: 3, decimales: 1 });
 export const FORMATO_PREDETERMINADO = Object.freeze({ separador: ".", mostrarEscala: false });
 export const CONFIGURACION_PREDETERMINADA = Object.freeze({ escala: ESCALA_PREDETERMINADA, formato: FORMATO_PREDETERMINADO });
 
@@ -89,8 +88,11 @@ export function validarEscala(escala) {
 
   if (min >= max) {
     falla("max", "La nota máxima debe ser mayor que la mínima.");
-  } else if (aprobacion < min || aprobacion > max) {
-    falla("aprobacion", `La nota mínima para aprobar debe estar entre ${min} y ${max}.`);
+  } else if (aprobacion <= min) {
+    // Con la nota mínima de la escala como nota para aprobar, cualquiera aprobaría sin hacer nada.
+    falla("aprobacion", `La nota mínima para aprobar debe ser mayor que la nota mínima de la escala (${min}).`);
+  } else if (aprobacion > max) {
+    falla("aprobacion", `La nota mínima para aprobar no puede superar la nota máxima de la escala (${max}).`);
   }
   const nombres = { min: "La nota mínima de la escala", max: "La nota máxima de la escala", aprobacion: "La nota mínima para aprobar" };
   for (const [campo, valor] of [["min", min], ["max", max], ["aprobacion", aprobacion]]) {
@@ -118,7 +120,11 @@ export const rangoDe = (escala) => escala.max - escala.min;
 // Proporcional al rango: en 0–5 equivale a los 0.001 de siempre.
 export const tolerancia = (escala) => rangoDe(escala) * 0.0002;
 
+// Una NOTA puede ser cualquiera de la escala, incluida la mínima (un 0.0 se puede haber sacado)…
 export const estaEnEscala = (nota, escala) => Number.isFinite(nota) && nota >= escala.min - 1e-9 && nota <= escala.max + 1e-9;
+
+// …pero una NOTA PARA APROBAR debe ser mayor que la mínima de la escala (con ella aprobaría cualquiera).
+export const aprobacionValida = (valor, escala) => Number.isFinite(valor) && valor > escala.min + 1e-9 && valor <= escala.max + 1e-9;
 
 // Posición (0–100) de un valor dentro de la escala, para dibujar medidores y barras.
 export function posicionEnEscala(valor, escala) {
@@ -157,7 +163,7 @@ export function marcasDeEscala(escala) {
 
 /* ---------- compatibilidad de lo registrado con una escala ---------- */
 
-// Qué notas (y qué notas mínimas de materia) NO caben en una escala. Nunca modifica nada:
+// Qué notas (y qué notas para aprobar de materia) NO caben en una escala. Nunca modifica nada:
 // solo lo señala, para que la persona decida qué hacer con cada valor.
 export function analizarCompatibilidad(materias, escala) {
   const notas = [];
@@ -165,7 +171,7 @@ export function analizarCompatibilidad(materias, escala) {
   for (const m of Array.isArray(materias) ? materias : []) {
     if (!m || typeof m !== "object") continue;
     const minima = comoNota(m.notaMinima);
-    if (Number.isFinite(minima) && !estaEnEscala(minima, escala)) {
+    if (Number.isFinite(minima) && !aprobacionValida(minima, escala)) {
       minimas.push({ materiaId: m.id, materiaNombre: m.nombre, valor: minima });
     }
     for (const e of Array.isArray(m.evaluaciones) ? m.evaluaciones : []) {
@@ -202,6 +208,7 @@ export function crearFormateador(configuracion) {
     nota: (v) => conEscala(texto(v, dn)),
     notaSola: (v) => texto(v, dn),
     diferencia: (v) => texto(redondearArriba(v, dc), dc), // «te faltan 0.50»: no es una nota, no lleva «/ 5»
+    valor: (v) => separar(String(redondear(v, dc))), // hasta 2 decimales y sin ceros de más: «70», «3.4», «66.67»
     marca: (v) => separar(String(redondear(v, dn))), // «1», «2.5»: sin ceros de más, para las marcas del medidor
     calculo: (v) => conEscala(texto(v, dc)),
     necesaria: (v) => conEscala(texto(redondearArriba(v, dc), dc)),

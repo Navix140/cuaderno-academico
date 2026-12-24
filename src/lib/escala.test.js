@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  CONFIGURACION_PREDETERMINADA, ESCALA_CLASICA_0_5, ESCALA_PREDETERMINADA, FORMATO_PREDETERMINADO,
-  analizarCompatibilidad, clasificarNecesaria, comoNota, crearFormateador, decimalesDe, estaEnEscala, exigirEscala, marcasDeEscala,
+  CONFIGURACION_PREDETERMINADA, ESCALA_PREDETERMINADA, FORMATO_PREDETERMINADO,
+  analizarCompatibilidad, aprobacionValida, clasificarNecesaria, comoNota, crearFormateador, decimalesDe, estaEnEscala, exigirEscala, marcasDeEscala,
   notaMinimaDe, posicionEnEscala, redondear, redondearArriba, tolerancia, validarEscala,
 } from "./escala.js";
 
@@ -17,17 +17,19 @@ const E = {
 };
 
 describe("valores predeterminados", () => {
-  it("la escala predeterminada es 1.0–5.0 con aprobación en 3.0 y un decimal", () => {
-    expect(ESCALA_PREDETERMINADA).toEqual({ min: 1, max: 5, aprobacion: 3, decimales: 1 });
+  it("la escala predeterminada es 0.0–5.0 con aprobación en 3.0 y un decimal", () => {
+    expect(ESCALA_PREDETERMINADA).toEqual({ min: 0, max: 5, aprobacion: 3, decimales: 1 });
     expect(FORMATO_PREDETERMINADO).toEqual({ separador: ".", mostrarEscala: false });
     expect(CONFIGURACION_PREDETERMINADA.escala).toBe(ESCALA_PREDETERMINADA);
   });
-  it("la clásica 0–5 se conserva aparte", () => {
-    expect(ESCALA_CLASICA_0_5).toEqual({ min: 0, max: 5, aprobacion: 3, decimales: 1 });
-  });
-  it("las predeterminadas son válidas", () => {
+  it("es válida", () => {
     expect(validarEscala(ESCALA_PREDETERMINADA).ok).toBe(true);
-    expect(validarEscala(ESCALA_CLASICA_0_5).ok).toBe(true);
+  });
+  it("un 0.0 es una nota que cabe: se puede haber sacado y debe poder digitarse", () => {
+    expect(estaEnEscala(0, ESCALA_PREDETERMINADA)).toBe(true);
+    expect(estaEnEscala(5, ESCALA_PREDETERMINADA)).toBe(true);
+    expect(estaEnEscala(-0.1, ESCALA_PREDETERMINADA)).toBe(false);
+    expect(estaEnEscala(5.1, ESCALA_PREDETERMINADA)).toBe(false);
   });
 });
 
@@ -56,8 +58,11 @@ describe("validarEscala", () => {
     expect(campos({ min: 1, max: 5, aprobacion: 5.5, decimales: 1 })).toEqual(["aprobacion"]);
     expect(campos({ min: 0, max: 100, aprobacion: 101, decimales: 0 })).toEqual(["aprobacion"]);
   });
-  it("aprobar justo en el mínimo o en el máximo de la escala es coherente", () => {
-    expect(validarEscala({ min: 1, max: 5, aprobacion: 1, decimales: 1 }).ok).toBe(true);
+  it("la nota para aprobar nunca puede ser la mínima de la escala (aprobaría cualquiera), pero sí la máxima", () => {
+    expect(campos({ min: 0, max: 5, aprobacion: 0, decimales: 1 })).toEqual(["aprobacion"]);
+    expect(campos({ min: 1, max: 5, aprobacion: 1, decimales: 1 })).toEqual(["aprobacion"]);
+    expect(campos({ min: 0, max: 100, aprobacion: 0, decimales: 0 })).toEqual(["aprobacion"]);
+    expect(validarEscala({ min: 0, max: 5, aprobacion: 0.1, decimales: 1 }).ok).toBe(true);
     expect(validarEscala({ min: 1, max: 5, aprobacion: 5, decimales: 1 }).ok).toBe(true);
   });
   it("los decimales deben ser un entero entre 0 y 4", () => {
@@ -77,8 +82,8 @@ describe("validarEscala", () => {
     expect(validarEscala({ min: -5, max: 5, aprobacion: 0, decimales: 1 }).ok).toBe(true);
   });
   it("los mensajes explican el problema en español", () => {
-    const [e] = validarEscala({ min: 1, max: 5, aprobacion: 7, decimales: 1 }).errores;
-    expect(e.mensaje).toMatch(/entre 1 y 5/);
+    expect(validarEscala({ min: 1, max: 5, aprobacion: 7, decimales: 1 }).errores[0].mensaje).toMatch(/no puede superar la nota máxima de la escala \(5\)/);
+    expect(validarEscala({ min: 0, max: 5, aprobacion: 0, decimales: 1 }).errores[0].mensaje).toMatch(/debe ser mayor que la nota mínima de la escala \(0\)/);
   });
   it("informa todos los errores a la vez cuando hay varios independientes", () => {
     expect(campos({ min: "a", max: "b", aprobacion: "c", decimales: 9 }).sort()).toEqual(["aprobacion", "decimales", "max", "min"]);
@@ -167,6 +172,24 @@ describe("tolerancia, posición y nota mínima", () => {
   });
 });
 
+describe("aprobacionValida: la nota para aprobar es mayor que la mínima de la escala", () => {
+  it.each(Object.entries(E))("en la escala %s", (_, e) => {
+    expect(aprobacionValida(e.aprobacion, e)).toBe(true);
+    expect(aprobacionValida(e.max, e)).toBe(true);
+    expect(aprobacionValida(e.min, e)).toBe(false); // con la mínima aprobaría cualquiera
+    expect(aprobacionValida(e.min - 1, e)).toBe(false);
+    expect(aprobacionValida(e.max + 0.1, e)).toBe(false);
+  });
+  it("en 0–5, el 0 no vale como nota para aprobar pero un 0.0 sí vale como nota", () => {
+    expect(aprobacionValida(0, E["0–5"])).toBe(false);
+    expect(estaEnEscala(0, E["0–5"])).toBe(true);
+    expect(aprobacionValida(0.5, E["0–5"])).toBe(true);
+  });
+  it("no acepta valores no numéricos", () => {
+    for (const v of [NaN, Infinity, undefined, null]) expect(aprobacionValida(v, E["0–5"])).toBe(false);
+  });
+});
+
 describe("clasificarNecesaria: los estados significan lo mismo en toda escala", () => {
   it("en 0–5 reproduce exactamente los cortes de siempre (3.0 y 4.0)", () => {
     const e = E["0–5"];
@@ -241,6 +264,13 @@ describe("analizarCompatibilidad: señala lo que no cabe sin modificar nada", ()
     expect(r.minimas).toEqual([]);
     expect(r.ok).toBe(true);
   });
+  it("una nota para aprobar de materia igual a la mínima de la escala se señala (un 0 no puede ser la nota para aprobar)", () => {
+    const m = [{ id: "m", nombre: "X", notaMinima: 0, evaluaciones: [{ id: "e", nombre: "P", nota: 0 }] }];
+    const r = analizarCompatibilidad(m, E["0–5"]);
+    expect(r.notas).toEqual([]); // el 0.0 como nota es válido
+    expect(r.minimas).toEqual([{ materiaId: "m", materiaNombre: "X", valor: 0 }]);
+    expect(analizarCompatibilidad([{ ...m[0], notaMinima: 0.1 }], E["0–5"]).ok).toBe(true);
+  });
   it("no modifica lo que analiza", () => {
     const copia = JSON.parse(JSON.stringify(materias));
     analizarCompatibilidad(materias, E["1–5"]);
@@ -290,7 +320,12 @@ describe("crearFormateador", () => {
   it("publica el rango, el mínimo y el máximo ya formateados", () => {
     const f = crearFormateador(cfg(E["0–100"]));
     expect([f.minimo, f.maximo, f.rango]).toEqual(["0", "100", "0–100"]);
-    expect(crearFormateador(CONFIGURACION_PREDETERMINADA).rango).toBe("1.0–5.0");
+    expect(crearFormateador(CONFIGURACION_PREDETERMINADA).rango).toBe("0.0–5.0");
+  });
+  it("«valor» muestra hasta 2 decimales sin ceros de más ni «/ máx», con el separador elegido", () => {
+    const f = crearFormateador(cfg(E["0–100"], { separador: ",", mostrarEscala: true }));
+    expect([f.valor(70), f.valor(66.6666), f.valor(3.4), f.valor(0), f.valor(100)]).toEqual(["70", "66,67", "3,4", "0", "100"]);
+    expect(crearFormateador(cfg(E["1–5"])).valor(3.45)).toBe("3.45");
   });
   it("corrige el ruido binario al mostrar (nunca «3.4000000000000004»)", () => {
     const f = crearFormateador(cfg(E["1–5"]));
@@ -302,8 +337,8 @@ describe("crearFormateador", () => {
     expect(() => crearFormateador({ formato: FORMATO_PREDETERMINADO })).toThrow(/Falta la escala/);
     expect(() => crearFormateador(cfg({ min: 5, max: 1, aprobacion: 3, decimales: 1 }))).toThrow(/Falta la escala/);
   });
-  it("con la configuración predeterminada, el rango es 1.0–5.0", () => {
-    expect(crearFormateador(CONFIGURACION_PREDETERMINADA).rango).toBe("1.0–5.0");
+  it("con la configuración predeterminada, el rango es 0.0–5.0", () => {
+    expect(crearFormateador(CONFIGURACION_PREDETERMINADA).rango).toBe("0.0–5.0");
   });
 });
 

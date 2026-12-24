@@ -1,5 +1,5 @@
 // Respaldo de datos: crear, leer (validando todo) y recordar cuándo se hizo.
-import { FECHA_ISO, sanitizarEventos, sanitizarMaterias, uid } from "./datos.js";
+import { FECHA_ISO, analizarConfiguracion, sanitizarEventos, sanitizarMaterias, uid } from "./datos.js";
 import { obtenerAlmacen } from "./almacenamiento.js";
 import { diasEntre, isoLocal } from "./fechas.js";
 
@@ -7,10 +7,22 @@ export const APP_ID = "cuaderno-academico";
 export const VERSION_RESPALDO = 1;
 export const LIMITE_BYTES = 5 * 1024 * 1024; // un respaldo real pesa unos pocos KB
 export const CLAVE_FECHA = "cuaderno-academico-respaldo"; // { fecha: "AAAA-MM-DD" }
-export const CLAVE_ANTERIOR = "cuaderno-academico-anterior"; // { guardadoEn, materias, eventos }
+export const CLAVE_ANTERIOR = "cuaderno-academico-anterior"; // { guardadoEn, configuracion, materias, eventos }
 
-export function crearRespaldo({ materias, eventos }, ahora = new Date()) {
-  return { aplicacion: APP_ID, version: VERSION_RESPALDO, exportadoEn: ahora.toISOString(), materias, eventos };
+// El respaldo lleva también la escala (configuracion): sin ella, las mismas notas se podrían leer con
+// otra escala (un 3.5 de 0–5 «cabe» en 0–100 pero significa otra cosa) y ningún aviso de rango lo notaría.
+export function crearRespaldo({ materias, eventos, configuracion }, ahora = new Date()) {
+  const respaldo = { aplicacion: APP_ID, version: VERSION_RESPALDO, exportadoEn: ahora.toISOString() };
+  if (configuracion) respaldo.configuracion = configuracion;
+  return { ...respaldo, materias, eventos };
+}
+
+// Escala guardada junto a unos datos: { configuracion } si es válida y completa; { configuracion: null,
+// invalida: true } si venía pero no se puede usar; { configuracion: null } si no venía.
+function leerEscalaGuardada(cruda) {
+  if (cruda === undefined || cruda === null) return { configuracion: null, invalida: false };
+  const { config, corregidos } = analizarConfiguracion(cruda);
+  return corregidos === 0 ? { configuracion: config, invalida: false } : { configuracion: null, invalida: true };
 }
 
 export const nombreArchivo = (ahora = new Date()) => `cuaderno-respaldo-${isoLocal(ahora)}.json`;
@@ -68,7 +80,13 @@ export function leerRespaldo(texto) {
   if (recibidos > 0 && materias.length + eventos.length === 0) return error("El archivo no contiene materias ni eventos válidos.");
 
   const fecha = typeof datos.exportadoEn === "string" ? new Date(datos.exportadoEn) : null;
-  return { ok: true, materias, eventos, ignorados, exportadoEn: fecha && !Number.isNaN(fecha.getTime()) ? fecha : null };
+  const escala = leerEscalaGuardada(datos.configuracion);
+  return {
+    ok: true, materias, eventos, ignorados,
+    exportadoEn: fecha && !Number.isNaN(fecha.getTime()) ? fecha : null,
+    configuracion: escala.configuracion, // null: el respaldo no trae escala (o no era válida)
+    escalaInvalida: escala.invalida,
+  };
 }
 
 // Cuándo fue el último respaldo, en palabras. nivel: "vacio" | "pendiente" | "reciente" | "antiguo"
@@ -102,9 +120,9 @@ export function guardarUltimoRespaldo(fecha, almacen = obtenerAlmacen()) {
 }
 
 // Copia de lo que había antes de importar, para poder volver atrás.
-export function guardarAnterior({ materias, eventos }, ahora = new Date(), almacen = obtenerAlmacen()) {
+export function guardarAnterior({ materias, eventos, configuracion }, ahora = new Date(), almacen = obtenerAlmacen()) {
   try {
-    const texto = JSON.stringify({ guardadoEn: ahora.toISOString(), materias, eventos });
+    const texto = JSON.stringify({ guardadoEn: ahora.toISOString(), configuracion, materias, eventos });
     almacen.setItem(CLAVE_ANTERIOR, texto);
     return almacen.getItem(CLAVE_ANTERIOR) === texto; // comprobado leyendo de vuelta
   } catch {
@@ -118,7 +136,7 @@ export function leerAnterior(almacen = obtenerAlmacen()) {
     const materias = sanitizarMaterias(v?.materias);
     const eventos = sanitizarEventos(v?.eventos);
     if (!materias || !eventos) return null;
-    return { materias: asegurarIdsUnicos(materias), eventos: asegurarIdsUnicos(eventos), guardadoEn: v.guardadoEn };
+    return { materias: asegurarIdsUnicos(materias), eventos: asegurarIdsUnicos(eventos), configuracion: leerEscalaGuardada(v.configuracion).configuracion, guardadoEn: v.guardadoEn };
   } catch {
     return null;
   }

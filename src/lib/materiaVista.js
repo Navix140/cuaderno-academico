@@ -15,7 +15,11 @@ export function mensajeMateria(materia, calc, fmt) {
     const partes = [];
     if (n === 1) partes.push(`Hay una nota fuera de la escala ${fmt.rango}: no la conté en el cálculo ni la cambié.`);
     if (n > 1) partes.push(`Hay ${n} notas fuera de la escala ${fmt.rango}: no las conté en el cálculo ni las cambié.`);
-    if (calc.minimaFueraDeEscala) partes.push(`La nota mínima de esta materia (${fmt.notaSola(calc.notaMinima)}) está fuera de la escala ${fmt.rango}.`);
+    if (calc.minimaFueraDeEscala) {
+      partes.push(calc.notaMinima <= fmt.escala.min
+        ? `La nota para aprobar de esta materia (${fmt.notaSola(calc.notaMinima)}) debe ser mayor que la mínima de la escala (${fmt.minimo}).`
+        : `La nota mínima de esta materia (${fmt.notaSola(calc.notaMinima)}) está fuera de la escala ${fmt.rango}.`);
+    }
     partes.push(n > 1 ? "Corrígelas para ver tu estado real." : "Corrígelo para ver tu estado real.");
     return { tono: "atencion", titulo: "Revisa tus notas", detalle: partes.join(" ") };
   }
