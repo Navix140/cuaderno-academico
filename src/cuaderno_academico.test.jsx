@@ -1773,6 +1773,60 @@ describe("formulario de evento: estable y accesible", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(guardado().eventos).toEqual([]);
   });
+
+  it("los tres diálogos reales (EventoModal, ModalImportar y DialogoCambioEscala) atrapan y restauran el foco", async () => {
+    localStorage.setItem(CLAVE, datosV2([{ id: "m1", nombre: "Física", notaMinima: null, evaluaciones: [{ id: "e1", nombre: "P1", porcentaje: 100, nota: 3.5 }] }]));
+    await abrirApp();
+
+    // 1. EventoModal
+    nav("Calendario");
+    const btnEvento = boton(/Nuevo evento/);
+    btnEvento.focus();
+    fireEvent.click(btnEvento);
+    let d = await screen.findByRole("dialog", { name: "Nuevo evento" });
+    expect(d.contains(document.activeElement)).toBe(true);
+    const cerrarEv = within(d).getByRole("button", { name: "Cerrar" });
+    const guardarEv = within(d).getByRole("button", { name: "Guardar" });
+    guardarEv.focus();
+    fireEvent.keyDown(guardarEv, { key: "Tab" });
+    expect(document.activeElement).toBe(cerrarEv);
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(btnEvento);
+
+    // 2. ModalImportar
+    nav("Inicio");
+    const btnImportar = boton(/Importar desde archivo/);
+    btnImportar.focus();
+    const archivo = new File([JSON.stringify({ aplicacion: "cuaderno-academico", version: 1, materias: [], eventos: [] })], "r.json", { type: "application/json" });
+    fireEvent.change(screen.getByLabelText("Archivo de respaldo"), { target: { files: [archivo] } });
+    d = await screen.findByRole("dialog", { name: "Importar respaldo" });
+    expect(d.contains(document.activeElement)).toBe(true);
+    const reemplazarBtn = within(d).getByRole("button", { name: "Reemplazar mis datos" });
+    reemplazarBtn.focus();
+    fireEvent.keyDown(reemplazarBtn, { key: "Tab" });
+    expect(document.activeElement).toBe(within(d).getByRole("button", { name: "Cerrar" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(btnImportar);
+
+    // 3. DialogoCambioEscala
+    fireEvent.click(screen.getByRole("button", { name: "Ajustes" }));
+    await screen.findByRole("heading", { level: 2, name: "Ajustes" });
+    fireEvent.click(boton(/^0–100$/));
+    const btnAplicar = boton(/Aplicar la escala/);
+    btnAplicar.focus();
+    fireEvent.click(btnAplicar);
+    d = await screen.findByRole("dialog", { name: "Cambiar la escala de calificación" });
+    expect(d.contains(document.activeElement)).toBe(true);
+    const aplicarBtn = within(d).getByRole("button", { name: "Aplicar el cambio" });
+    aplicarBtn.focus();
+    fireEvent.keyDown(aplicarBtn, { key: "Tab" });
+    expect(document.activeElement).toBe(within(d).getByRole("button", { name: "Cerrar" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(btnAplicar);
+  });
 });
 
 describe("calendario (mes): etiquetas, botón «+» y leyenda", () => {
