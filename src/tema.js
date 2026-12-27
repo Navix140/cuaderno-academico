@@ -41,6 +41,7 @@ export const ESTADOS = {
   aprobada: { label: "Aprobada", fg: C.white, bg: C.pineDeep, solid: true },
   imposible: { label: "Ya no es posible aprobar", fg: C.graphite, bg: C.graphiteBg },
   revisar: { label: "Revisa tus notas", fg: C.highlightText, bg: C.yellowBg },
+  revisar_porcentajes: { label: "Revisa los porcentajes", fg: C.highlightText, bg: C.yellowBg },
 };
 
 export const PRIORIDAD_COLOR = { Alta: C.red, Media: C.highlight, Baja: C.pine };

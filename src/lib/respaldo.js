@@ -1,5 +1,5 @@
 // Respaldo de datos: crear, leer (validando todo) y recordar cuándo se hizo.
-import { FECHA_ISO, analizarConfiguracion, sanitizarEventos, sanitizarMaterias, uid } from "./datos.js";
+import { analizarConfiguracion, analizarEventos, analizarMaterias, esFechaIsoValida, sanitizarEventos, sanitizarMaterias, uid } from "./datos.js";
 import { obtenerAlmacen } from "./almacenamiento.js";
 import { diasEntre, isoLocal } from "./fechas.js";
 
@@ -66,23 +66,34 @@ export function leerRespaldo(texto) {
   }
   if (!datos || typeof datos !== "object" || Array.isArray(datos)) return error("El archivo no parece un respaldo del cuaderno.");
   if (datos.aplicacion !== undefined && datos.aplicacion !== APP_ID) return error("Este archivo no es un respaldo de este cuaderno.");
-  if (datos.version !== undefined && (!Number.isInteger(datos.version) || datos.version > VERSION_RESPALDO)) {
-    return error("Este respaldo se creó con una versión más nueva del cuaderno y no se puede leer aquí.");
+  if (datos.version !== undefined) {
+    if (!Number.isInteger(datos.version) || datos.version < 1) {
+      return error("La versión del respaldo no es válida.");
+    }
+    if (datos.version > VERSION_RESPALDO) {
+      return error("Este respaldo se creó con una versión más nueva del cuaderno y no se puede leer aquí.");
+    }
   }
   const crudasM = Array.isArray(datos.materias) ? datos.materias : null;
   const crudasE = Array.isArray(datos.eventos) ? datos.eventos : null;
   if (!crudasM && !crudasE) return error("No se encontraron materias ni eventos en el archivo.");
+  if ((datos.materias !== undefined && !crudasM) || (datos.eventos !== undefined && !crudasE)) {
+    return error("El archivo contiene una lista de materias o eventos con formato inválido.");
+  }
 
-  const materias = asegurarIdsUnicos(sanitizarMaterias(crudasM ?? []));
-  const eventos = asegurarIdsUnicos(sanitizarEventos(crudasE ?? []));
+  const analisisM = analizarMaterias(crudasM ?? []);
+  const analisisE = analizarEventos(crudasE ?? []);
+  const materias = asegurarIdsUnicos(analisisM.items);
+  const eventos = asegurarIdsUnicos(analisisE.items);
   const recibidos = (crudasM?.length ?? 0) + (crudasE?.length ?? 0);
-  const ignorados = recibidos - materias.length - eventos.length;
+  const ignorados = analisisM.descartados + analisisE.descartados;
+  const corregidos = analisisM.corregidos + analisisE.corregidos;
   if (recibidos > 0 && materias.length + eventos.length === 0) return error("El archivo no contiene materias ni eventos válidos.");
 
   const fecha = typeof datos.exportadoEn === "string" ? new Date(datos.exportadoEn) : null;
   const escala = leerEscalaGuardada(datos.configuracion);
   return {
-    ok: true, materias, eventos, ignorados,
+    ok: true, materias, eventos, ignorados, corregidos,
     exportadoEn: fecha && !Number.isNaN(fecha.getTime()) ? fecha : null,
     configuracion: escala.configuracion, // null: el respaldo no trae escala (o no era válida)
     escalaInvalida: escala.invalida,
@@ -104,7 +115,7 @@ export function estadoRespaldo(ultimaFecha, hayDatos, hoy) {
 export function leerUltimoRespaldo(almacen = obtenerAlmacen()) {
   try {
     const v = JSON.parse(almacen.getItem(CLAVE_FECHA));
-    return typeof v?.fecha === "string" && FECHA_ISO.test(v.fecha) ? v.fecha : null;
+    return esFechaIsoValida(v?.fecha) ? v.fecha : null;
   } catch {
     return null;
   }

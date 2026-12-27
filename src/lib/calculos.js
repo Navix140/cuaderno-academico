@@ -2,6 +2,17 @@
 // Todo se calcula con la escala que se recibe (mínimo, máximo y nota para aprobar): nada de 0, 5 o 3 fijos.
 import { aprobacionValida, clasificarNecesaria, comoNota, estaEnEscala, exigirEscala, notaMinimaDe, tolerancia } from "./escala.js";
 
+const TOL_PORCENTAJE = 1e-6;
+
+// Formatea un porcentaje para mostrarlo sin ruido binario ni ocultar valores decimales pequeños como 0%.
+export function formatearPorcentaje(valor) {
+  if (!Number.isFinite(valor)) return "0";
+  const abs = Math.abs(valor);
+  if (abs === 0) return "0";
+  if (abs < 0.01) return "<0.01";
+  return String(Number(abs.toFixed(2)));
+}
+
 export function calcularMateria(materia, escala) {
   exigirEscala(escala); // sin escala no hay cálculo: nunca se asume una
   const evals = Array.isArray(materia.evaluaciones) ? materia.evaluaciones : [];
@@ -33,12 +44,13 @@ export function calcularMateria(materia, escala) {
 
   let distribucionMsg = null;
   let distribucionOk = true;
+  const distribucionExcedida = evals.length > 0 && porcentajeTotal > 100 + TOL_PORCENTAJE;
   if (evals.length > 0) {
-    if (porcentajeTotal < 100) {
-      distribucionMsg = `Falta distribuir el ${(100 - porcentajeTotal).toFixed(0)}%.`;
+    if (porcentajeTotal < 100 - TOL_PORCENTAJE) {
+      distribucionMsg = `Falta distribuir el ${formatearPorcentaje(100 - porcentajeTotal)}%.`;
       distribucionOk = false;
-    } else if (porcentajeTotal > 100) {
-      distribucionMsg = `La distribución supera el 100% (lleva ${porcentajeTotal.toFixed(0)}%).`;
+    } else if (distribucionExcedida) {
+      distribucionMsg = `La distribución supera el 100% (lleva ${formatearPorcentaje(porcentajeTotal)}%). Corrige los porcentajes para consultar una proyección confiable.`;
       distribucionOk = false;
     } else {
       distribucionMsg = "Distribución completa.";
@@ -62,16 +74,20 @@ export function calcularMateria(materia, escala) {
   }
 
   // Si algo de lo registrado no cabe en la escala, el estado no es confiable: se pide revisar.
+  // Una distribución > 100% también invalida proyecciones, pero mantiene su propio estado para no confundirla.
   const minimaFueraDeEscala = !aprobacionValida(notaMinima, escala);
   if (fueraDeEscala.length > 0 || minimaFueraDeEscala) {
     estadoKey = "revisar";
+    notaNecesaria = null;
+  } else if (distribucionExcedida) {
+    estadoKey = "revisar_porcentajes";
     notaNecesaria = null;
   }
 
   return {
     porcentajeTotal, porcentajeEvaluado, porcentajePendiente,
     notaAcumulada, notaMaxima, notaMinimaPosible, notaMinima, notaNecesaria,
-    estadoKey, distribucionMsg, distribucionOk,
+    estadoKey, distribucionMsg, distribucionOk, distribucionExcedida,
     fueraDeEscala, minimaFueraDeEscala,
   };
 }

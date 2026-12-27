@@ -46,7 +46,7 @@ describe("mensajeMateria", () => {
   it("imposible: dice el máximo alcanzable; ya terminada: cierra sin dramatismo", () => {
     const r = msg(mat([ev(50, 0.5), ev(50)]));
     expect(r.titulo).toBe("Aprobar ya no es posible");
-    expect(r.detalle).toBe("Ni con 5.0 en el 50% que falta llegarías a 2.75 (la mínima es 3.0).");
+    expect(r.detalle).toBe("Aun sacando 5.0 en el 50% que falta, alcanzarías como máximo 2.75 (la mínima es 3.0).");
     expect(msg(mat([ev(50, 2), ev(50, 2)])).titulo).toBe("La materia terminó");
   });
 });
@@ -82,7 +82,7 @@ describe("estado «revisar» y otras escalas", () => {
     const r = msg15(m15([ev(50, 0, "a"), ev(50, 4, "b")]));
     expect(r.tono).toBe("atencion");
     expect(r.titulo).toBe("Revisa tus notas");
-    expect(r.detalle).toBe("Hay una nota fuera de la escala 1.0–5.0: no la conté en el cálculo ni la cambié. Corrígelo para ver tu estado real.");
+    expect(r.detalle).toBe("Hay una nota fuera de la escala 1.0–5.0: no la conté en el cálculo ni la cambié. Corrígela para ver tu estado real.");
   });
   it("varias notas fuera: plural", () => {
     const r = msg15(m15([ev(30, 0, "a"), ev(30, 99, "b"), ev(40, 4, "c")]));
@@ -111,7 +111,7 @@ describe("estado «revisar» y otras escalas", () => {
     const justo = mensajeMateria(m15([ev(50, 20, "a"), ev(50, "", "b")]), calcularMateria(m15([ev(50, 20, "a"), ev(50, "", "b")]), e), f);
     expect(justo.detalle).toBe("Necesitas 100,00 / 100 en el 50% que falta para llegar a 60 / 100."); // 10 + 50 = 60: todavía se puede, con el máximo
     const imposible = mensajeMateria(m15([ev(50, 10, "a"), ev(50, "", "b")]), calcularMateria(m15([ev(50, 10, "a"), ev(50, "", "b")]), e), f);
-    expect(imposible.detalle).toBe("Ni con 100 en el 50% que falta llegarías a 55,00 / 100 (la mínima es 60 / 100).");
+    expect(imposible.detalle).toBe("Aun sacando 100 en el 50% que falta, alcanzarías como máximo 55,00 / 100 (la mínima es 60 / 100).");
     const bien = mensajeMateria(m15([ev(50, 80, "a"), ev(50, "", "b")]), calcularMateria(m15([ev(50, 80, "a"), ev(50, "", "b")]), e), f);
     expect(bien.detalle).toBe("Necesitas 40,00 / 100 en el 50% que falta para llegar a 60 / 100.");
   });
@@ -129,6 +129,27 @@ describe("estado «revisar» y otras escalas", () => {
     expect(proyeccion(calc, 60, 49, e).aprueba).toBe(false);
     const imposible = calcularMateria(m15([ev(60, 10, "a"), ev(40, "", "b")]), e);
     expect(notaInicialSimulador(imposible, 60, e)).toBe(100);
+  });
+  it("concordancia de «Corrígela / Corrígelas» según la cantidad de problemas", () => {
+    const soloMinima = msg15(m15([ev(50, 4, "a")], 0.5));
+    expect(soloMinima.detalle).toContain("Corrígela para ver tu estado real.");
+    const notaYMinima = msg15(m15([ev(50, 0, "a")], 0.5));
+    expect(notaYMinima.detalle).toContain("Corrígelas para ver tu estado real.");
+  });
+  it("muestra porcentajes pendientes decimales pequeños sin redondearlos a 0%", () => {
+    const r = msg(mat([ev(99.6, 2.5), ev(0.4, "")]));
+    expect(r.detalle).toContain("0.4% que falta");
+    expect(r.detalle).not.toContain("0% que falta");
+  });
+  it("distribución > 100% tiene mensaje propio y no se confunde con notas fuera de escala", () => {
+    const excedida = msg(mat([ev(60, 4, "a"), ev(60, "", "b")]));
+    expect(excedida.titulo).toBe("Revisa los porcentajes");
+    expect(excedida.detalle).toBe("La distribución supera el 100% (lleva 120%). Corrige los porcentajes para consultar una proyección confiable.");
+
+    const ambas = msg(mat([ev(60, 9, "a"), ev(60, "", "b")]));
+    expect(ambas.titulo).toBe("Revisa tus notas");
+    expect(ambas.detalle).toContain("Hay una nota fuera de la escala");
+    expect(ambas.detalle).toContain("La distribución supera el 100% (lleva 120%).");
   });
   it("el simulador arranca dentro de la escala, también cuando la nota para aprobar es casi el piso", () => {
     const e = { min: 1, max: 5, aprobacion: 1.1, decimales: 1 };

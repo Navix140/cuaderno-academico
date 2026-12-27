@@ -150,7 +150,7 @@ export function PanelRespaldo({ materias, eventos, onReemplazar }) {
       </p>
 
       {pendiente && (
-        <ModalImportar pendiente={pendiente} actual={{ materias, eventos }} escalaActual={configuracion.escala} onConfirm={confirmarImportacion} onCancel={() => setPendiente(null)} />
+        <ModalImportar pendiente={pendiente} actual={{ materias, eventos }} escalaActual={configuracion.escala} configuracionActual={configuracion} onConfirm={confirmarImportacion} onCancel={() => setPendiente(null)} />
       )}
     </section>
   );

@@ -1,4 +1,5 @@
 import { BookOpen, Plus } from "lucide-react";
+import { formatearPorcentaje } from "../../lib/calculos.js";
 import { datoDestacado, ordenarPorAtencion } from "../../lib/inicioVista.js";
 import { useConfiguracion } from "../../lib/useConfiguracion.js";
 import { C, ESTADOS, SUPERFICIE } from "../../tema.js";
@@ -10,7 +11,7 @@ import { BarraProgreso, BotonPrimario, EstadoPill } from "../ui.jsx";
    ============================================================ */
 const fuente = { fontFamily: "Inter, sans-serif" };
 const MAXIMO = 4;
-const COLOR_DATO = { bien: C.green, mejorar: C.yellow, riesgo: C.red, aprobada: C.green, imposible: C.graphite, sin_datos: C.inkSoft, revisar: C.yellow };
+const COLOR_DATO = { bien: C.green, mejorar: C.yellow, riesgo: C.red, aprobada: C.green, imposible: C.graphite, sin_datos: C.inkSoft, revisar: C.yellow, revisar_porcentajes: C.yellow };
 
 export function PanelMaterias({ materias, irAMateria, onNuevaMateria, onVerTodas }) {
   const { escala, fmt } = useConfiguracion();
@@ -47,7 +48,7 @@ export function PanelMaterias({ materias, irAMateria, onNuevaMateria, onVerTodas
                   </div>
                   <BarraProgreso evaluado={m.calc.porcentajeEvaluado} />
                   <div style={fuente} className="flex items-baseline justify-between text-xs">
-                    <span style={{ color: C.inkSoft }}>Evaluado {m.calc.porcentajeEvaluado.toFixed(0)}%</span>
+                    <span style={{ color: C.inkSoft }}>Evaluado {formatearPorcentaje(m.calc.porcentajeEvaluado)}%</span>
                     <span style={{ color: C.inkSoft }}>{dato.etiqueta} <strong className="text-sm tabular-nums" style={{ color: COLOR_DATO[m.calc.estadoKey] }}>{dato.valor}</strong></span>
                   </div>
                 </button>

@@ -1,4 +1,5 @@
 import { C, SUPERFICIE } from "../../tema.js";
+import { formatearPorcentaje } from "../../lib/calculos.js";
 import { notaMinimaDe, posicionEnEscala } from "../../lib/escala.js";
 import { useConfiguracion } from "../../lib/useConfiguracion.js";
 import { llevarACampo } from "../../lib/enfoque.js";
@@ -43,7 +44,7 @@ export function BarraEvaluaciones({ materia }) {
                   key={s.id}
                   type="button"
                   onClick={() => irAEvaluacion(s.id)}
-                  aria-label={`${s.nombre || "Evaluación"}: ${s.porcentaje}% del total, ${lleno ? `nota ${fmt.notaSola(s.nota)}${s.fuera ? ", fuera de la escala" : ""}` : "sin nota todavía"}`}
+                  aria-label={`${s.nombre || "Evaluación"}: ${formatearPorcentaje(s.porcentaje)}% del total, ${lleno ? `nota ${fmt.notaSola(s.nota)}${s.fuera ? ", fuera de la escala" : ""}` : "sin nota todavía"}`}
                   style={{
                     flex: `${s.ancho} 1 0%`, minWidth: ANCHO_MIN, position: "relative", overflow: "hidden",
                     borderRadius: 12, background: lleno ? C.pineMist : "transparent",
@@ -78,14 +79,14 @@ export function BarraEvaluaciones({ materia }) {
               <div key={s.id} style={{ flex: `${s.ancho} 1 0%`, minWidth: ANCHO_MIN }} className="min-w-0 text-center">
                 <p style={{ color: C.ink }} className="text-xs font-medium truncate" title={s.nombre}>{s.nombre || "Sin nombre"}</p>
                 <p style={{ color: C.inkSoft }} className="text-xs tabular-nums">
-                  {s.porcentaje}% · {s.nota !== null ? fmt.notaSola(s.nota) : "—"}{s.fuera ? " ⚠" : ""}
+                  {formatearPorcentaje(s.porcentaje)}% · {s.nota !== null ? fmt.notaSola(s.nota) : "—"}{s.fuera ? " ⚠" : ""}
                 </p>
               </div>
             ))}
             {sinRepartir > 0 && (
               <div style={{ flex: `${sinRepartir} 1 0%`, minWidth: ANCHO_MIN, color: C.inkSoft }} className="min-w-0 text-center text-xs">
                 <p>Sin repartir</p>
-                <p className="tabular-nums">{sinRepartirPorcentaje}%</p>
+                <p className="tabular-nums">{formatearPorcentaje(sinRepartirPorcentaje)}%</p>
               </div>
             )}
           </div>

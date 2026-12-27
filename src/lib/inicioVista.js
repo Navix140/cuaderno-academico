@@ -1,6 +1,6 @@
 // Lógica pura de la pantalla de Inicio: saludo, resumen de la agenda y orden de las materias.
 import { diasEntre } from "./fechas.js";
-import { calcularMateria } from "./calculos.js";
+import { calcularMateria, formatearPorcentaje } from "./calculos.js";
 
 export const DIAS_VENTANA = 7; // «esta semana» = hoy y los 6 días siguientes
 
@@ -73,7 +73,7 @@ export function cuandoRelativo(iso, hoy) {
 }
 
 // Lo que más atención necesita primero; las materias sin evaluaciones, al final.
-export const ORDEN_ESTADO = { revisar: -1, imposible: 0, riesgo: 1, mejorar: 2, bien: 3, aprobada: 4, sin_datos: 5 };
+export const ORDEN_ESTADO = { revisar: -1, revisar_porcentajes: -1, imposible: 0, riesgo: 1, mejorar: 2, bien: 3, aprobada: 4, sin_datos: 5 };
 
 export function ordenarPorAtencion(materias, escala) {
   return materias
@@ -84,6 +84,7 @@ export function ordenarPorAtencion(materias, escala) {
 // Dato destacado de cada materia en la lista: etiqueta + valor.
 export function datoDestacado(calc, fmt) {
   if (calc.estadoKey === "revisar") return { etiqueta: "Por revisar", valor: String(calc.fueraDeEscala.length + (calc.minimaFueraDeEscala ? 1 : 0)) };
+  if (calc.estadoKey === "revisar_porcentajes") return { etiqueta: "Porcentajes", valor: `${formatearPorcentaje(calc.porcentajeTotal)}%` };
   if (calc.notaNecesaria !== null) return { etiqueta: "Necesitas", valor: fmt.necesaria(calc.notaNecesaria) };
   if (calc.estadoKey === "imposible") return { etiqueta: "Máximo", valor: fmt.calculo(calc.notaMaxima) };
   if (calc.estadoKey === "sin_datos") return { etiqueta: "Sin notas", valor: "—" };

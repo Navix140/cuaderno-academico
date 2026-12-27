@@ -38,6 +38,7 @@ describe("leerRespaldo: lo que acepta", () => {
     expect(r.materias).toEqual(DATOS.materias);
     expect(r.eventos).toEqual(DATOS.eventos);
     expect(r.ignorados).toBe(0);
+    expect(r.corregidos).toBe(0);
     expect(r.exportadoEn).toBeInstanceOf(Date);
   });
   it("acepta el formato interno sin marca ni versión (copiado de la memoria del navegador)", () => {
@@ -71,10 +72,16 @@ describe("leerRespaldo: lo que rechaza (sin lanzar nunca)", () => {
     expect(malo('"hola"')).toContain("no parece");
     expect(malo(undefined)).toContain("vacío");
   });
-  it("de otra aplicación o de una versión más nueva", () => {
+  it("de otra aplicación o de una versión inválida o más nueva", () => {
     expect(malo(JSON.stringify({ aplicacion: "otra-app", materias: [], eventos: [] }))).toContain("no es un respaldo de este cuaderno");
     expect(malo(JSON.stringify({ version: 99, materias: [], eventos: [] }))).toContain("versión más nueva");
-    expect(malo(JSON.stringify({ version: "uno", materias: [], eventos: [] }))).toContain("versión más nueva");
+    for (const v of [0, -1, -99, 1.5, "uno", null, {}]) {
+      expect(malo(JSON.stringify({ version: v, materias: [], eventos: [] })), JSON.stringify(v)).toContain("no es válida");
+    }
+  });
+  it("rechaza si materias o eventos existen con un tipo distinto de lista", () => {
+    expect(malo(JSON.stringify({ materias: "x", eventos: [] }))).toContain("formato inválido");
+    expect(malo(JSON.stringify({ materias: [], eventos: {} }))).toContain("formato inválido");
   });
   it("sin materias ni eventos, o con todo inválido", () => {
     expect(malo(JSON.stringify({ aplicacion: APP_ID }))).toContain("No se encontraron");
@@ -90,6 +97,17 @@ describe("leerRespaldo: limpieza de lo dudoso", () => {
     expect(r.materias).toHaveLength(1);
     expect(r.eventos).toHaveLength(1);
     expect(r.ignorados).toBe(4);
+  });
+  it("reporta los valores corregidos durante la normalización del respaldo", () => {
+    const r = leerRespaldo(JSON.stringify({
+      materias: [{ ...materia("m", [evaluacion("a", 150, 3.5)]), extra: true }],
+      eventos: [{ ...evento("e1"), tipo: "Inventado", prioridad: "Urgente" }],
+    }));
+    expect(r.ok).toBe(true);
+    expect(r.ignorados).toBe(0);
+    expect(r.corregidos).toBe(4); // porcentaje 150→100, campo extra, tipo y prioridad
+    expect(r.materias[0].evaluaciones[0].porcentaje).toBe(100);
+    expect(r.eventos[0]).toMatchObject({ tipo: "Otro", prioridad: "Media" });
   });
   it("limita los porcentajes pero conserva las notas: si no caben en la escala, se señalan al calcular", () => {
     const r = leerRespaldo(JSON.stringify({ materias: [{ ...materia("m", [evaluacion("a", 500, 9)]), notaMinima: 8 }], eventos: [] }));
@@ -155,6 +173,7 @@ describe("memoria del navegador", () => {
     expect(leerUltimoRespaldo(a)).toBe("2026-12-06");
     expect(leerUltimoRespaldo(almacen({ "cuaderno-academico-respaldo": "{{{" }))).toBeNull();
     expect(leerUltimoRespaldo(almacen({ "cuaderno-academico-respaldo": JSON.stringify({ fecha: "mañana" }) }))).toBeNull();
+    expect(leerUltimoRespaldo(almacen({ "cuaderno-academico-respaldo": JSON.stringify({ fecha: "2026-02-31" }) }))).toBeNull();
   });
   it("guarda lo anterior y permite recuperarlo; se puede borrar", () => {
     const a = almacen();

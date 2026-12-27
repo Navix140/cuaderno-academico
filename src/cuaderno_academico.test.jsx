@@ -313,8 +313,47 @@ describe("avisos de almacenamiento y datos corregidos", () => {
       expect(descargar.disabled).toBe(false);
       fireEvent.click(descargar);
       expect(descargas[0].nombre).toMatch(/^cuaderno-respaldo-\d{4}-\d{2}-\d{2}\.json$/);
-      expect(JSON.parse(await leerArchivoTexto(descargas[0].blob)).materias.map((m) => m.nombre)).toEqual(["Física"]);
+      const respaldo = JSON.parse(await leerArchivoTexto(descargas[0].blob));
+      expect(respaldo.materias.map((m) => m.nombre)).toEqual(["Física"]);
+      expect(respaldo.eventos).toEqual([]);
+      expect(respaldo.configuracion).toEqual(CONFIG_0_5);
     });
+  });
+
+  it("el respaldo de emergencia conserva materias, eventos y la configuración actual del estudiante", async () => {
+    const configPersonalizada = {
+      escala: { min: 0, max: 100, aprobacion: 60, decimales: 0 },
+      formato: { separador: ",", mostrarEscala: true },
+    };
+    const evento = {
+      id: "ev1",
+      titulo: "Parcial de Física",
+      fecha: "2026-12-30",
+      hora: "08:00",
+      tipo: "Parcial",
+      prioridad: "Alta",
+      descripcion: "Capítulos 1 y 2",
+      completado: false,
+    };
+    localStorage.setItem(CLAVE, datosGuardados({ configuracion: configPersonalizada, eventos: [evento] }));
+    await abrirApp();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    const espia = llenarClavePrincipal();
+    crearMateria("Física");
+    const aviso = await screen.findByRole("alert");
+    fireEvent.click(within(aviso).getByRole("button", { name: /Descargar respaldo ahora/ }));
+    espia.mockRestore();
+
+    expect(descargas).toHaveLength(1);
+    expect(descargas[0].nombre).toMatch(/^cuaderno-respaldo-\d{4}-\d{2}-\d{2}\.json$/);
+    const respaldo = JSON.parse(await leerArchivoTexto(descargas[0].blob));
+    expect(respaldo.aplicacion).toBe("cuaderno-academico");
+    expect(respaldo.version).toBe(1);
+    expect(typeof respaldo.exportadoEn).toBe("string");
+    expect(respaldo.materias.map((m) => m.nombre)).toEqual(["Química", "Física"]);
+    expect(respaldo.eventos).toEqual([evento]);
+    expect(respaldo.configuracion).toEqual(configPersonalizada);
   });
 
   /* ---------- almacenamiento lleno durante el uso normal ---------- */
@@ -973,6 +1012,54 @@ describe("ajustes: escala de calificación", () => {
     expect(localStorage.getItem("cuaderno-academico-copia-escala")).toBeNull(); // no es un cambio de escala
   });
 
+  it("el ejemplo de formato se mantiene dentro del rango en escalas distintas de 0–5 (1–5, 0–100 y 8–10)", async () => {
+    await abrirAjustes();
+    // 1–5: 1 + 4 * 0.42 = 2.68 → 2.7
+    fireEvent.click(boton(/^1\.0–5\.0$/));
+    expect(screen.getByText("2.7")).toBeTruthy();
+    // 0–100: 0 + 100 * 0.42 = 42
+    fireEvent.click(boton(/^0–100$/));
+    expect(screen.getByText("42")).toBeTruthy();
+    // 8–10: 8 + 2 * 0.42 = 8.84 → 8.8 (antes daba 7.56, fuera de la escala)
+    escribir("Decimales permitidos", "1");
+    escribir("Nota mínima de la escala", "8");
+    escribir("Nota máxima de la escala", "10");
+    escribir("Nota mínima para aprobar", "9");
+    expect(screen.getByText("8.8")).toBeTruthy();
+  });
+
+  it("la sugerencia automática de aprobación respeta los decimales permitidos", async () => {
+    localStorage.setItem(CLAVE, datosV2([], { configuracion: { escala: { min: 0, max: 7, aprobacion: 4, decimales: 1 }, formato: CONFIG_0_5.formato } }));
+    await abrirAjustes();
+    escribir("Nota máxima de la escala", "10");
+    // 4 de 0–7 → 5.7142857... en 0–10, redondeado a 1 decimal → 5.7 (válido)
+    expect(campo("Nota mínima para aprobar").value).toBe("5.7");
+    expect(campo("Nota mínima para aprobar").getAttribute("aria-invalid")).toBeNull();
+    expect(boton(/Aplicar la escala/).disabled).toBe(false);
+  });
+
+  it("actualiza la sugerencia de aprobación al cambiar decimales, salvo si se editó manualmente", async () => {
+    localStorage.setItem(CLAVE, datosV2([], { configuracion: { escala: { min: 0, max: 7, aprobacion: 4, decimales: 1 }, formato: CONFIG_0_5.formato } }));
+    await abrirAjustes();
+    escribir("Nota máxima de la escala", "10");
+    expect(campo("Nota mínima para aprobar").value).toBe("5.7");
+
+    escribir("Decimales permitidos", "");
+    expect(campo("Nota mínima para aprobar").value).toBe("5.7"); // estado transitorio: no ensucia el campo
+    escribir("Decimales permitidos", "2");
+    expect(campo("Nota mínima para aprobar").value).toBe("5.71");
+    escribir("Decimales permitidos", "0");
+    expect(campo("Nota mínima para aprobar").value).toBe("6");
+
+    // Si el estudiante la edita manualmente, cambiar decimales no la sobrescribe
+    escribir("Decimales permitidos", "2");
+    expect(campo("Nota mínima para aprobar").value).toBe("5.71");
+    escribir("Nota mínima para aprobar", "6.25");
+    escribir("Decimales permitidos", "0");
+    expect(campo("Nota mínima para aprobar").value).toBe("6.25");
+    expect(campo("Nota mínima para aprobar").getAttribute("aria-invalid")).toBe("true");
+  });
+
   /* ---------- la escala viaja con el respaldo y con la copia «anterior» ---------- */
   const abrirInicio = async () => { await abrirApp(); };
   const archivoRespaldo = (contenido) => new File([JSON.stringify(contenido)], "respaldo.json", { type: "application/json" });
@@ -1021,6 +1108,42 @@ describe("ajustes: escala de calificación", () => {
     fireEvent.click(boton(/Toca de nuevo para restaurar/));
     await waitFor(() => expect(guardado().configuracion.escala.max).toBe(5));
     expect(guardado().materias[0].evaluaciones[0].nota).toBe(3.5);
+  });
+
+  it("ModalImportar detecta diferencias solo en decimales y en formato, y calla si todo coincide", async () => {
+    localStorage.setItem(CLAVE, datosV2([materia([ev("a", 100, 3.5)])]));
+    await abrirInicio();
+    const archivo = screen.getByLabelText("Archivo de respaldo");
+
+    // Configuración idéntica (incluidos decimales y formato): sin aviso de escala/formato
+    fireEvent.change(archivo, { target: { files: [archivoRespaldo(respaldo({ configuracion: CONFIG_0_5 }))] } });
+    let d = await screen.findByRole("dialog", { name: "Importar respaldo" });
+    expect(within(d).queryByRole("note")).toBeNull();
+    fireEvent.click(within(d).getByRole("button", { name: "Cancelar" }));
+
+    // Difiere solo en decimales (0–5 con 2 decimales vs 1 decimal)
+    fireEvent.change(archivo, { target: { files: [archivoRespaldo(respaldo({ configuracion: { escala: { ...CONFIG_0_5.escala, decimales: 2 }, formato: CONFIG_0_5.formato } }))] } });
+    d = await screen.findByRole("dialog", { name: "Importar respaldo" });
+    expect(within(d).getByRole("note").textContent).toMatch(/distinta cantidad de decimales \(2 decimales en el respaldo; 1 decimal en tu cuaderno\)/);
+    fireEvent.click(within(d).getByRole("button", { name: "Cancelar" }));
+
+    // Difiere solo en formato (coma decimal y escala visible)
+    fireEvent.change(archivo, { target: { files: [archivoRespaldo(respaldo({ configuracion: { escala: CONFIG_0_5.escala, formato: { separador: ",", mostrarEscala: true } } }))] } });
+    d = await screen.findByRole("dialog", { name: "Importar respaldo" });
+    expect(within(d).getByRole("note").textContent).toMatch(/otro formato de presentación \(coma decimal, con escala visible\)/);
+    fireEvent.click(within(d).getByRole("button", { name: "Cancelar" }));
+  });
+
+  it("ModalImportar avisa si se ajustaron valores inválidos al leer el respaldo", async () => {
+    localStorage.setItem(CLAVE, datosV2([materia([ev("a", 100, 3.5)])]));
+    await abrirInicio();
+    const conAjustes = respaldo({
+      configuracion: CONFIG_0_5,
+      materias: [{ id: "r1", nombre: "Biología", notaMinima: null, evaluaciones: [{ id: "x", nombre: "P1", porcentaje: 150, nota: 3.5 }] }],
+    });
+    fireEvent.change(screen.getByLabelText("Archivo de respaldo"), { target: { files: [archivoRespaldo(conAjustes)] } });
+    const d = await screen.findByRole("dialog", { name: "Importar respaldo" });
+    expect(d.textContent).toContain("Se ajustó 1 valor que no era válido.");
   });
 });
 
@@ -1099,6 +1222,88 @@ describe("notas", () => {
     expect(screen.getByText("Clic de nuevo para eliminar.")).toBeTruthy();
     fireEvent.click(borrar);
     await waitFor(() => expect(screen.queryByText("Cálculo Integral")).toBeNull());
+  });
+
+  it("renombrar una materia conserva su id, notas y evaluaciones, actualiza las vistas y persiste al recargar", async () => {
+    const original = {
+      id: "mat-calc-1",
+      nombre: "Cálculo Integral",
+      notaMinima: 3.5,
+      evaluaciones: [
+        { id: "e1", nombre: "Parcial 1", porcentaje: 40, nota: 4.2 },
+        { id: "e2", nombre: "Final", porcentaje: 60, nota: "" },
+      ],
+    };
+    localStorage.setItem(CLAVE, datosV2([original]));
+    await abrirApp();
+    nav("Notas");
+    fireEvent.click(screen.getAllByText("Cálculo Integral")[0]);
+    await screen.findByText("Volver a materias");
+
+    fireEvent.click(screen.getByRole("button", { name: "Renombrar materia" }));
+    const campoNombre = screen.getByLabelText("Nuevo nombre de la materia");
+    expect(campoNombre.value).toBe("Cálculo Integral");
+    fireEvent.change(campoNombre, { target: { value: "  Cálculo II  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Cálculo II" })).toBeTruthy();
+    await waitFor(() => expect(guardado().materias[0]).toEqual({ ...original, nombre: "Cálculo II" }));
+
+    // Se refleja inmediatamente en la tarjeta de Notas y en Inicio
+    fireEvent.click(screen.getByText("Volver a materias"));
+    expect(screen.getByText("Cálculo II")).toBeTruthy();
+    expect(screen.queryByText("Cálculo Integral")).toBeNull();
+    nav("Inicio");
+    expect(screen.getByText("Cálculo II")).toBeTruthy();
+
+    // Persiste después de recargar
+    cleanup();
+    await abrirApp();
+    expect(screen.getByText("Cálculo II")).toBeTruthy();
+    expect(guardado().materias[0].id).toBe("mat-calc-1");
+    expect(guardado().materias[0].evaluaciones).toEqual(original.evaluaciones);
+  });
+
+  it("renombrar una materia rechaza nombres vacíos, solo espacios y duplicados de otra materia", async () => {
+    localStorage.setItem(CLAVE, datosV2([
+      { id: "m1", nombre: "Cálculo", notaMinima: null, evaluaciones: [] },
+      { id: "m2", nombre: "Física", notaMinima: null, evaluaciones: [] },
+    ]));
+    await abrirApp();
+    nav("Notas");
+    fireEvent.click(screen.getAllByText("Cálculo")[0]);
+    await screen.findByText("Volver a materias");
+
+    fireEvent.click(screen.getByRole("button", { name: "Renombrar materia" }));
+    const campoNombre = screen.getByLabelText("Nuevo nombre de la materia");
+
+    // Vacío
+    fireEvent.change(campoNombre, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(screen.getByRole("alert").textContent).toBe("Escribe un nombre para la materia.");
+
+    // Solo espacios
+    fireEvent.change(campoNombre, { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(screen.getByRole("alert").textContent).toBe("Escribe un nombre para la materia.");
+
+    // Duplicado respecto a otra materia (sin importar mayúsculas ni espacios)
+    fireEvent.change(campoNombre, { target: { value: "  física  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(screen.getByRole("alert").textContent).toBe("Ya tienes otra materia con ese nombre.");
+    expect(guardado().materias[0].nombre).toBe("Cálculo");
+
+    // Cancelar con Escape conserva el nombre original
+    fireEvent.keyDown(campoNombre, { key: "Escape" });
+    expect(screen.getByRole("heading", { level: 2, name: "Cálculo" })).toBeTruthy();
+
+    // Se permite ajustar mayúsculas/minúsculas de la propia materia
+    fireEvent.click(screen.getByRole("button", { name: "Renombrar materia" }));
+    fireEvent.change(screen.getByLabelText("Nuevo nombre de la materia"), { target: { value: "CÁLCULO" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByRole("heading", { level: 2, name: "CÁLCULO" })).toBeTruthy();
+    await waitFor(() => expect(guardado().materias[0].nombre).toBe("CÁLCULO"));
+    expect(guardado().materias[0].id).toBe("m1");
   });
 
   it("el simulador solo aparece con evaluaciones y no cambia las notas reales", async () => {
@@ -1340,8 +1545,63 @@ describe("pantalla de materia: panel de estado, medidor y barra", () => {
     guardarMateria([ev("a", "Parcial", 50, 0.5), ev("b", "Final", 50)]);
     await abrirMateria();
     expect(screen.getByText("Aprobar ya no es posible")).toBeTruthy();
-    expect(screen.getByText(/llegarías a 2\.75/)).toBeTruthy();
+    expect(screen.getByText(/alcanzarías como máximo 2\.75/)).toBeTruthy();
     expect(screen.getByRole("slider", { name: /Nota que sacarías/ }).value).toBe("5");
+  });
+
+  it("muestra sin ruido porcentajes decimales pequeños en «Sin repartir» y en el panel de estado", async () => {
+    guardarMateria([ev("a", "Parcial", 33.33, 3.5), ev("b", "Taller", 66.27, "")]);
+    await abrirMateria();
+    expect(screen.getByText("0.4%")).toBeTruthy(); // sin repartir: 100 - (33.33 + 66.27) = 0.4
+    expect(screen.getByText(/33\.33% · 3\.5/)).toBeTruthy();
+    expect(screen.getByText(/66\.27% · —/)).toBeTruthy();
+    expect(within(screen.getByText("Evaluado").parentElement).getByText("33.33%")).toBeTruthy(); // resumen: Evaluado
+    expect(within(screen.getByText("Pendiente").parentElement).getByText("66.67%")).toBeTruthy(); // resumen: Pendiente
+    expect(screen.getAllByText(/en el 66\.67% que falta/).length).toBeGreaterThan(0);
+  });
+
+  it("muestra porcentajes decimales consistentes en tarjetas de Notas e Inicio", async () => {
+    localStorage.setItem(CLAVE, datosV2([{ id: "m1", nombre: "Física", notaMinima: null, evaluaciones: [ev("a", "P1", 33.33, 3.5), ev("b", "P2", 66.67, "")] }]));
+    await abrirApp();
+    expect(screen.getByText("Evaluado 33.33%")).toBeTruthy();
+    nav("Notas");
+    expect(screen.getByText("Evaluado 33.33%")).toBeTruthy();
+    expect(screen.getByText(/en el 66\.67% restante/)).toBeTruthy();
+  });
+
+  it("distribución > 100%: oculta simulador y proyecciones engañosas, y se recupera al corregir porcentajes", async () => {
+    guardarMateria([ev("a", "Parcial 1", 60, 4.0), ev("b", "Parcial 2", 60, "")]);
+    await abrirMateria();
+
+    expect(screen.getAllByText("Revisa los porcentajes").length).toBeGreaterThan(0);
+    expect(screen.getByText("La distribución supera el 100% (lleva 120%). Corrige los porcentajes para consultar una proyección confiable.")).toBeTruthy();
+    expect(screen.queryByRole("slider", { name: /Nota que sacarías/ })).toBeNull();
+    expect(screen.queryByText("1.50")).toBeNull();
+    expect(within(screen.getByText("Nota acumulada").parentElement).getByText("—")).toBeTruthy();
+    expect(within(screen.getByText("Máximo posible").parentElement).getByText("—")).toBeTruthy();
+
+    // En tarjetas de Notas e Inicio tampoco muestra proyecciones engañosas
+    fireEvent.click(screen.getByText("Volver a materias"));
+    expect(screen.getByText("Revisa los porcentajes")).toBeTruthy();
+    expect(screen.getByText("Porcentajes: 120%")).toBeTruthy();
+    expect(screen.queryByText(/Necesitas aprox\./)).toBeNull();
+
+    nav("Inicio");
+    expect(screen.getByText("Revisa los porcentajes")).toBeTruthy();
+    expect(screen.getByText("120%")).toBeTruthy();
+
+    // Recuperación automática al corregir el porcentaje de 60 a 40 (total = 100%)
+    nav("Notas");
+    fireEvent.click(screen.getAllByText("Estadística")[0]);
+    await screen.findByText("Volver a materias");
+    const porcentajes = screen.getAllByLabelText("Porcentaje de la evaluación");
+    fireEvent.change(porcentajes[1], { target: { value: "40" } });
+
+    expect(screen.queryByText("Revisa los porcentajes")).toBeNull();
+    expect(screen.getByText("Distribución completa.")).toBeTruthy();
+    expect(screen.getByRole("slider", { name: /Nota que sacarías/ })).toBeTruthy();
+    expect(screen.getByText("1.50")).toBeTruthy();
+    expect(within(screen.getByText("Nota acumulada").parentElement).getByText("2.40")).toBeTruthy();
   });
 
   it("materia vacía: invita a empezar y el botón agrega la primera evaluación", async () => {

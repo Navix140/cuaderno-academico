@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { analizarConfiguracion, analizarEventos, analizarMaterias, sanitizarMaterias, sanitizarEventos, limitar, SEED_MATERIAS } from "./datos.js";
+import { analizarConfiguracion, analizarEventos, analizarMaterias, esFechaIsoValida, sanitizarMaterias, sanitizarEventos, limitar, SEED_MATERIAS } from "./datos.js";
 
 describe("limitar", () => {
   it("recorta a [min, max]", () => {
@@ -77,9 +77,20 @@ describe("sanitizarEventos", () => {
       base,
       { fecha: "2026-11-20" },
       { titulo: "x", fecha: "20/11/2026" },
+      { titulo: "x", fecha: "2026-02-31" },
+      { titulo: "x", fecha: "2025-02-29" },
       { titulo: "x", fecha: 5 },
     ]);
     expect(r).toHaveLength(1);
+  });
+
+  it("esFechaIsoValida acepta fechas reales (incluyendo bisiestos) y rechaza imposibles", () => {
+    for (const valida of ["2024-02-29", "2000-02-29", "2026-12-24", "2026-01-31"]) {
+      expect(esFechaIsoValida(valida), valida).toBe(true);
+    }
+    for (const invalida of ["2025-02-29", "1900-02-29", "2026-02-31", "2026-04-31", "2026-13-01", "2026-00-10", "2026-01-00", "20/11/2026", "", null, 5]) {
+      expect(esFechaIsoValida(invalida), String(invalida)).toBe(false);
+    }
   });
 
   it("aplica valores por defecto a tipo, prioridad, hora y descripción", () => {

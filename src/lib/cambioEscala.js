@@ -5,7 +5,7 @@
 //  - "convertir": cada nota se lleva proporcionalmente (3.5 de 0–5 pasa a 70 de 0–100).
 //  - "conservar": las notas quedan con el mismo valor. Si alguna no cabe en la escala nueva, la
 //    persona decide, una por una, qué hacer con ella; mientras haya alguna sin decidir, no se aplica.
-import { aprobacionValida, comoNota, decimalesDe, estaEnEscala, rangoDe } from "./escala.js";
+import { aprobacionValida, comoNota, decimalesDe, estaEnEscala, rangoDe, redondear } from "./escala.js";
 
 // Quita el ruido de la aritmética de decimales sin redondear de verdad (precisión completa).
 const limpiar = (n) => Number(n.toPrecision(12));
@@ -18,8 +18,12 @@ export const escalasIguales = (a, b) => a.min === b.min && a.max === b.max && a.
 // o los decimales no reinterpreta ninguna nota.
 export const cambiaElSentidoDeLasNotas = (a, b) => a.min !== b.min || a.max !== b.max;
 
-// Nota para aprobar sugerida para una escala nueva: la actual, llevada proporcionalmente.
-export const sugerirAprobacion = (actual, nueva) => convertirNota(actual.aprobacion, actual, nueva);
+// Nota para aprobar sugerida para una escala nueva: la actual, llevada proporcionalmente
+// y redondeada a los decimales de la escala destino cuando se especifican.
+export const sugerirAprobacion = (actual, nueva) => {
+  const valor = convertirNota(actual.aprobacion, actual, nueva);
+  return Number.isInteger(nueva.decimales) && nueva.decimales >= 0 ? redondear(valor, nueva.decimales) : valor;
+};
 
 // Clave estable de una nota y de una materia (los ids de evaluación podrían repetirse entre materias).
 export const claveNota = (materiaId, evaluacionId) => `${materiaId}::${evaluacionId}`;
