@@ -97,7 +97,7 @@ export default function App() {
     return () => window.removeEventListener("focus", alVolver);
   }, [estadoGuardado]);
 
-  const descargarRespaldoAhora = () => descargarTexto(nombreArchivo(), JSON.stringify(crearRespaldo({ materias, eventos }), null, 2));
+  const descargarRespaldoAhora = () => descargarTexto(nombreArchivo(), JSON.stringify(crearRespaldo({ materias, eventos, configuracion }), null, 2));
 
   // Cambiar la escala: antes se guarda una copia de TODO tal como está; sin copia no se cambia nada.
   const aplicarCambioDeEscala = (nuevaConfiguracion, nuevasMaterias) => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcularMateria } from "./calculos.js";
+import { calcularMateria, formatearPorcentaje } from "./calculos.js";
 import { ESCALA_PREDETERMINADA, clasificarNecesaria } from "./escala.js";
 
 // Las pruebas originales (nacidas con la escala 0–5) se conservan tal cual, ahora con la escala dicha explícitamente.
@@ -337,5 +337,67 @@ describe("calcularMateria: casos límite", () => {
     const copia = JSON.parse(JSON.stringify(m));
     calcularMateria(m, ESCALAS["1–5"]);
     expect(m).toEqual(copia);
+  });
+  it("formatearPorcentaje conserva decimales pequeños y limpia ruido binario", () => {
+    expect(formatearPorcentaje(0)).toBe("0");
+    expect(formatearPorcentaje(40)).toBe("40");
+    expect(formatearPorcentaje(0.4)).toBe("0.4");
+    expect(formatearPorcentaje(100 - 99.6)).toBe("0.4");
+    expect(formatearPorcentaje(0.05)).toBe("0.05");
+    expect(formatearPorcentaje(0.004)).toBe("<0.01");
+    expect(formatearPorcentaje(100.4)).toBe("100.4");
+    expect(formatearPorcentaje(66.66666666666667)).toBe("66.67");
+  });
+  it("distribuciones con decimales (< 100%, = 100% y > 100%) generan mensajes precisos", () => {
+    const faltaPequeno = calcularMateria(mat([ev(99.6, 4)]), E05);
+    expect(faltaPequeno.distribucionOk).toBe(false);
+    expect(faltaPequeno.distribucionMsg).toBe("Falta distribuir el 0.4%.");
+    expect(faltaPequeno.porcentajePendiente).toBeCloseTo(0.4);
+
+    const completaFloat = calcularMateria(mat([ev(10.1, 3), ev(20.2, 3), ev(69.7, 3)]), E05);
+    expect(completaFloat.distribucionOk).toBe(true);
+    expect(completaFloat.distribucionMsg).toBe("Distribución completa.");
+
+    const excesoDecimal = calcularMateria(mat([ev(60, 4), ev(40.4, "")]), E05);
+    expect(excesoDecimal.distribucionOk).toBe(false);
+    expect(excesoDecimal.distribucionExcedida).toBe(true);
+    expect(excesoDecimal.distribucionMsg).toBe("La distribución supera el 100% (lleva 100.4%). Corrige los porcentajes para consultar una proyección confiable.");
+    expect(excesoDecimal.estadoKey).toBe("revisar_porcentajes");
+    expect(excesoDecimal.notaNecesaria).toBeNull();
+
+    const excesoTotal = calcularMateria(mat([ev(60, 4), ev(60, "")]), E05);
+    expect(excesoTotal.distribucionOk).toBe(false);
+    expect(excesoTotal.distribucionExcedida).toBe(true);
+    expect(excesoTotal.distribucionMsg).toBe("La distribución supera el 100% (lleva 120%). Corrige los porcentajes para consultar una proyección confiable.");
+    expect(excesoTotal.estadoKey).toBe("revisar_porcentajes");
+    expect(excesoTotal.notaNecesaria).toBeNull();
+    expect(excesoTotal.porcentajePendiente).toBe(40); // contrato sin modificar
+  });
+  it("distribución > 100%: tolerancia, < 100%, todas calificadas y coexistencia con notas fuera de escala", () => {
+    // Diferencia dentro de TOL_PORCENTAJE (1e-6): sigue siendo válida
+    const dentroTolerancia = calcularMateria(mat([ev(60, 4), ev(40 + 5e-7, "")]), E05);
+    expect(dentroTolerancia.distribucionExcedida).toBe(false);
+    expect(dentroTolerancia.distribucionOk).toBe(true);
+    expect(dentroTolerancia.distribucionMsg).toBe("Distribución completa.");
+    expect(dentroTolerancia.notaNecesaria).toBeCloseTo(1.5);
+
+    // Inferior al 100%: NO bloquea cálculos
+    const inferior = calcularMateria(mat([ev(60, 4), ev(20, "")]), E05);
+    expect(inferior.distribucionExcedida).toBe(false);
+    expect(inferior.distribucionOk).toBe(false);
+    expect(inferior.estadoKey).toBe("bien");
+    expect(inferior.notaNecesaria).toBeCloseTo(1.5);
+
+    // Todas calificadas con distribución > 100%: NO se marca como aprobada ni imposible
+    const todasCalificadas = calcularMateria(mat([ev(60, 4), ev(60, 4)]), E05);
+    expect(todasCalificadas.distribucionExcedida).toBe(true);
+    expect(todasCalificadas.estadoKey).toBe("revisar_porcentajes");
+    expect(todasCalificadas.notaNecesaria).toBeNull();
+
+    // Coexistencia con nota fuera de escala: conserva estado «revisar» y distribucionExcedida = true
+    const ambosProblemas = calcularMateria(mat([ev(60, 9), ev(60, "")]), E05);
+    expect(ambosProblemas.estadoKey).toBe("revisar");
+    expect(ambosProblemas.distribucionExcedida).toBe(true);
+    expect(ambosProblemas.notaNecesaria).toBeNull();
   });
 });

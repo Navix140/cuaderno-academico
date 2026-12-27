@@ -1,5 +1,6 @@
 import { Check, Plus } from "lucide-react";
 import { C, ESTADOS, SUPERFICIE } from "../../tema.js";
+import { formatearPorcentaje } from "../../lib/calculos.js";
 import { mensajeMateria, proyeccion } from "../../lib/materiaVista.js";
 import { useConfiguracion } from "../../lib/useConfiguracion.js";
 import { Ilustracion } from "../Ilustracion.jsx";
@@ -18,11 +19,11 @@ export function PanelEstado({ materia, calc, sim, onSim, onAgregar }) {
   const { escala, fmt } = useConfiguracion();
   const m = mensajeMateria(materia, calc, fmt);
   const vacia = materia.evaluaciones.length === 0;
-  // Con notas que no caben en la escala no se ofrece simulador: partiría de un cálculo incompleto.
-  const hayPendiente = !vacia && calc.porcentajePendiente > 0 && calc.estadoKey !== "revisar";
+  // Con notas fuera de escala o distribución > 100% no se ofrece simulador: partiría de un cálculo no confiable.
+  const hayPendiente = !vacia && calc.porcentajePendiente > 0 && calc.estadoKey !== "revisar" && !calc.distribucionExcedida;
   const aprobada = calc.estadoKey === "aprobada";
   const proy = hayPendiente ? proyeccion(calc, calc.notaMinima, sim, escala) : null;
-  const pendiente = Math.round(calc.porcentajePendiente);
+  const pendiente = formatearPorcentaje(calc.porcentajePendiente);
 
   return (
     <section

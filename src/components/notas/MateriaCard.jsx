@@ -1,5 +1,5 @@
 import { Trash2 } from "lucide-react";
-import { calcularMateria } from "../../lib/calculos.js";
+import { calcularMateria, formatearPorcentaje } from "../../lib/calculos.js";
 import { useConfirmar } from "../../lib/useConfirmar.js";
 import { useConfiguracion } from "../../lib/useConfiguracion.js";
 import { C, SUPERFICIE } from "../../tema.js";
@@ -44,14 +44,16 @@ export function MateriaCard({ materia, onOpen, onDelete }) {
       <div><EstadoPill estadoKey={calc.estadoKey} small /></div>
       <div>
         <div style={{ fontFamily: "Inter, sans-serif", color: C.inkSoft }} className="flex justify-between text-xs mb-1">
-          <span>Evaluado {calc.porcentajeEvaluado.toFixed(0)}%</span>
-          <span className="tabular-nums">Acumulada: {fmt.calculo(calc.notaAcumulada)}</span>
+          <span>Evaluado {formatearPorcentaje(calc.porcentajeEvaluado)}%</span>
+          <span className="tabular-nums">
+            {calc.distribucionExcedida ? `Porcentajes: ${formatearPorcentaje(calc.porcentajeTotal)}%` : `Acumulada: ${fmt.calculo(calc.notaAcumulada)}`}
+          </span>
         </div>
         <BarraProgreso evaluado={calc.porcentajeEvaluado} />
       </div>
       {calc.notaNecesaria !== null && (
         <p style={{ fontFamily: "Inter, sans-serif", color: C.inkSoft }} className="text-xs">
-          Necesitas aprox. <span className="tabular-nums font-medium" style={{ color: C.ink }}>{fmt.necesaria(calc.notaNecesaria)}</span> en el {calc.porcentajePendiente.toFixed(0)}% restante.
+          Necesitas aprox. <span className="tabular-nums font-medium" style={{ color: C.ink }}>{fmt.necesaria(calc.notaNecesaria)}</span> en el {formatearPorcentaje(calc.porcentajePendiente)}% restante.
         </p>
       )}
       {confirmar && (

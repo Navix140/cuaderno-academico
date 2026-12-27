@@ -30,7 +30,7 @@ export function NotasModule({ materias, setMaterias, focoInicial, accionInicial 
   const eliminarMateria = (id) => setMaterias(materias.filter((m) => m.id !== id));
 
   if (materiaAbierta) {
-    return <MateriaDetalle materia={materiaAbierta} onUpdate={actualizarMateria} onBack={() => setAbiertaId(null)} />;
+    return <MateriaDetalle materia={materiaAbierta} materias={materias} onUpdate={actualizarMateria} onBack={() => setAbiertaId(null)} />;
   }
 
   return (

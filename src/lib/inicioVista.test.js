@@ -136,4 +136,10 @@ describe("datoDestacado", () => {
     expect(datoDestacado(calcularMateria(mat("a", [e(30, 0), e(30, 99), e(40)]), e15), f)).toEqual({ etiqueta: "Por revisar", valor: "2" });
     expect(datoDestacado(calcularMateria(mat("a", [e(50, 2), e(50)]), e15), f)).toEqual({ etiqueta: "Necesitas", valor: "4,00 / 5" });
   });
+  it("con distribución > 100% muestra el total de porcentajes y la prioriza arriba", () => {
+    const excedida = mat("Excedida", [e(60, 4), e(60)]);
+    expect(datoDestacado(calcularMateria(excedida, E05), F05)).toEqual({ etiqueta: "Porcentajes", valor: "120%" });
+    const orden = ordenarPorAtencion([mat("Bien", [e(50, 4), e(50)]), excedida], E05).map((m) => m.nombre);
+    expect(orden).toEqual(["Excedida", "Bien"]);
+  });
 });

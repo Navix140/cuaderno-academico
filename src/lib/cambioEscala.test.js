@@ -54,6 +54,14 @@ describe("escalasIguales, cambiaElSentidoDeLasNotas y sugerirAprobacion", () => 
     expect(sugerirAprobacion(E05, E15)).toBe(3.4);
     expect(sugerirAprobacion(E010, E05)).toBe(3);
   });
+  it("redondea la aprobación sugerida según los decimales de la escala destino", () => {
+    const E07 = { min: 0, max: 7, aprobacion: 4, decimales: 1 };
+    expect(sugerirAprobacion(E07, { min: 0, max: 10, decimales: 0 })).toBe(6);
+    expect(sugerirAprobacion(E07, { min: 0, max: 10, decimales: 1 })).toBe(5.7);
+    expect(sugerirAprobacion(E07, { min: 0, max: 10, decimales: 2 })).toBe(5.71);
+    expect(sugerirAprobacion(E05, { min: 8, max: 10, decimales: 1 })).toBe(9.2);
+    expect(sugerirAprobacion(E05, { min: 8, max: 10, decimales: 0 })).toBe(9);
+  });
 });
 
 describe("analizarCambio", () => {

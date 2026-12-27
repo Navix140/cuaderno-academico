@@ -23,6 +23,20 @@ export const esTexto = (v) => typeof v === "string";
 export const comoNumero = (v) => (v === "" || v === null || v === undefined ? NaN : Number(v));
 export const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
+// Comprueba formato AAAA-MM-DD y existencia real en el calendario (incluye años bisiestos).
+export function esFechaIsoValida(valor) {
+  if (!esTexto(valor) || !FECHA_ISO.test(valor)) return false;
+  const [anio, mes, dia] = valor.split("-").map(Number);
+  if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return false;
+  const fecha = new Date(Date.UTC(2000, 0, 1));
+  fecha.setUTCFullYear(anio, mes - 1, dia);
+  return (
+    fecha.getUTCFullYear() === anio
+    && fecha.getUTCMonth() === mes - 1
+    && fecha.getUTCDate() === dia
+  );
+}
+
 /* ============================================================
    Saneamiento: deja los datos con una forma segura Y avisa de todo lo que cambia.
    Una limpieza nunca debe alterar información en silencio. Por eso cada función cuenta:
@@ -93,7 +107,7 @@ export function analizarEventos(lista) {
   let corregidos = 0;
   const items = [];
   for (const e of lista) {
-    if (!(e && typeof e === "object" && esTexto(e.titulo) && esTexto(e.fecha) && FECHA_ISO.test(e.fecha))) { descartados += 1; continue; }
+    if (!(e && typeof e === "object" && esTexto(e.titulo) && esFechaIsoValida(e.fecha))) { descartados += 1; continue; }
     corregidos += cambioTexto(e.hora) + cambioLista(e.tipo, TIPOS_EVENTO) + cambioLista(e.prioridad, PRIORIDADES)
       + cambioTexto(e.descripcion) + cambioBooleano(e.completado) + cambioId(e.id) + camposExtra(e, CAMPOS_EVENTO);
     items.push({

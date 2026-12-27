@@ -52,11 +52,16 @@ export function AjustesModule({ materias, configuracion, copiaEscala, onAplicar,
     if (campo === "aprobacion") setAprobacionManual(true);
     setCampos((previos) => {
       const siguiente = { ...previos, [campo]: valor };
-      // Mientras la nota para aprobar no se haya tocado a mano, sigue al mínimo y al máximo de forma proporcional.
-      if ((campo === "min" || campo === "max") && !aprobacionManual) {
+      // Mientras la nota para aprobar no se haya tocado a mano, sigue al mínimo, al máximo y a los decimales de forma proporcional.
+      if ((campo === "min" || campo === "max" || campo === "decimales") && !aprobacionManual) {
         const mn = numero(siguiente.min);
         const mx = numero(siguiente.max);
-        if (Number.isFinite(mn) && Number.isFinite(mx) && mn < mx) siguiente.aprobacion = String(sugerirAprobacion(actual, { min: mn, max: mx }));
+        const dec = numero(siguiente.decimales);
+        const decValido = Number.isInteger(dec) && dec >= 0 && dec <= MAX_DECIMALES;
+        if (Number.isFinite(mn) && Number.isFinite(mx) && mn < mx && (campo !== "decimales" || decValido)) {
+          const destino = decValido ? { min: mn, max: mx, decimales: dec } : { min: mn, max: mx };
+          siguiente.aprobacion = String(sugerirAprobacion(actual, destino));
+        }
       }
       return siguiente;
     });
@@ -110,7 +115,10 @@ export function AjustesModule({ materias, configuracion, copiaEscala, onAplicar,
     </div>
   );
 
-  const ejemplo = crearFormateador({ escala: validacion.ok ? nueva : actual, formato: configuracion.formato }).nota(((validacion.ok ? nueva : actual).min + (validacion.ok ? nueva : actual).max) * 0.42);
+  const escalaEjemplo = validacion.ok ? nueva : actual;
+  const ejemplo = crearFormateador({ escala: escalaEjemplo, formato: configuracion.formato }).nota(
+    escalaEjemplo.min + (escalaEjemplo.max - escalaEjemplo.min) * 0.42,
+  );
 
   return (
     <div className="flex flex-col gap-5 max-w-2xl">

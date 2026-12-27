@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { Plus, ArrowLeft } from "lucide-react";
+import { Plus, ArrowLeft, Pencil } from "lucide-react";
 import { uid } from "../../lib/datos.js";
-import { calcularMateria } from "../../lib/calculos.js";
+import { calcularMateria, formatearPorcentaje } from "../../lib/calculos.js";
 import { llevarACampo } from "../../lib/enfoque.js";
 import { notaInicialSimulador } from "../../lib/materiaVista.js";
 import { useConfiguracion } from "../../lib/useConfiguracion.js";
 import { C, SUPERFICIE } from "../../tema.js";
-import { BotonSecundario, EstadoPill, Fab } from "../ui.jsx";
+import { BotonPrimario, BotonSecundario, EstadoPill, Fab, inputStyle } from "../ui.jsx";
 import { EvaluacionRow } from "./EvaluacionRow.jsx";
 import { CampoNotaMinima } from "./CampoNotaMinima.jsx";
 import { PanelEstado } from "./PanelEstado.jsx";
@@ -15,10 +15,46 @@ import { BarraEvaluaciones } from "./BarraEvaluaciones.jsx";
 /* ============================================================
    NOTAS — detalle de materia
    ============================================================ */
-export function MateriaDetalle({ materia, onUpdate, onBack }) {
+export function MateriaDetalle({ materia, materias = [], onUpdate, onBack }) {
   const { escala, fmt } = useConfiguracion();
   const calc = calcularMateria(materia, escala);
   const [simNota, setSimNota] = useState(() => notaInicialSimulador(calc, calc.notaMinima, escala));
+  const [editandoNombre, setEditandoNombre] = useState(false);
+  const [nombreBorrador, setNombreBorrador] = useState(materia.nombre);
+  const [errorNombre, setErrorNombre] = useState("");
+
+  useEffect(() => {
+    setEditandoNombre(false);
+    setNombreBorrador(materia.nombre);
+    setErrorNombre("");
+  }, [materia.id]);
+
+  const abrirRenombrar = () => {
+    setNombreBorrador(materia.nombre);
+    setErrorNombre("");
+    setEditandoNombre(true);
+  };
+  const cancelarRenombrar = () => {
+    setNombreBorrador(materia.nombre);
+    setErrorNombre("");
+    setEditandoNombre(false);
+  };
+  const guardarNombre = (e) => {
+    e.preventDefault();
+    const limpio = nombreBorrador.trim();
+    if (!limpio) {
+      setErrorNombre("Escribe un nombre para la materia.");
+      return;
+    }
+    const duplicado = materias.some((m) => m.id !== materia.id && m.nombre.trim().toLocaleLowerCase() === limpio.toLocaleLowerCase());
+    if (duplicado) {
+      setErrorNombre("Ya tienes otra materia con ese nombre.");
+      return;
+    }
+    if (limpio !== materia.nombre) onUpdate({ ...materia, nombre: limpio });
+    setEditandoNombre(false);
+    setErrorNombre("");
+  };
 
   const setEvaluaciones = (nuevas) => onUpdate({ ...materia, evaluaciones: nuevas });
 
@@ -44,8 +80,50 @@ export function MateriaDetalle({ materia, onUpdate, onBack }) {
       </button>
 
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-2xl">{materia.nombre}</h2>
+        <div className="min-w-0 flex-1">
+          {editandoNombre ? (
+            <form onSubmit={guardarNombre} className="flex flex-col gap-2 max-w-md">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  autoFocus
+                  style={errorNombre ? { ...inputStyle, border: `1px solid ${C.red}` } : inputStyle}
+                  aria-label="Nuevo nombre de la materia"
+                  aria-invalid={errorNombre ? true : undefined}
+                  value={nombreBorrador}
+                  onChange={(e) => {
+                    setNombreBorrador(e.target.value);
+                    if (errorNombre) setErrorNombre("");
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") cancelarRenombrar();
+                  }}
+                  className="flex-1 min-w-[12rem] rounded-control px-3 py-1.5 text-sm tactil:min-h-[44px]"
+                  placeholder="Nombre de la materia"
+                />
+                <BotonPrimario type="submit">Guardar</BotonPrimario>
+                <BotonSecundario onClick={cancelarRenombrar}>Cancelar</BotonSecundario>
+              </div>
+              {errorNombre && (
+                <p role="alert" style={{ color: C.red, fontFamily: "Inter, sans-serif" }} className="text-xs">
+                  {errorNombre}
+                </p>
+              )}
+            </form>
+          ) : (
+            <div className="flex items-center gap-2">
+              <h2 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-2xl break-words">{materia.nombre}</h2>
+              <button
+                type="button"
+                onClick={abrirRenombrar}
+                aria-label="Renombrar materia"
+                title="Renombrar materia"
+                style={{ color: C.slate }}
+                className="shrink-0 inline-flex items-center justify-center rounded-control p-1.5 hover:opacity-70 transition-opacity tactil:w-11 tactil:h-11"
+              >
+                <Pencil size={16} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <div className="mt-2"><EstadoPill estadoKey={calc.estadoKey} /></div>
         </div>
         <div className="flex items-end gap-3">
@@ -64,12 +142,12 @@ export function MateriaDetalle({ materia, onUpdate, onBack }) {
 
         {/* Resumen */}
         <div style={SUPERFICIE} className="rounded-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <Resumen label="Nota acumulada" valor={fmt.calculo(calc.notaAcumulada)} />
-          <Resumen label="Evaluado" valor={`${calc.porcentajeEvaluado.toFixed(0)}%`} />
-          <Resumen label="Pendiente" valor={`${calc.porcentajePendiente.toFixed(0)}%`} />
-          <Resumen label="Máximo posible" valor={fmt.calculo(calc.notaMaxima)} />
+          <Resumen label="Nota acumulada" valor={calc.distribucionExcedida ? "—" : fmt.calculo(calc.notaAcumulada)} />
+          <Resumen label="Evaluado" valor={`${formatearPorcentaje(calc.porcentajeEvaluado)}%`} />
+          <Resumen label="Pendiente" valor={`${formatearPorcentaje(calc.porcentajePendiente)}%`} />
+          <Resumen label="Máximo posible" valor={calc.distribucionExcedida ? "—" : fmt.calculo(calc.notaMaxima)} />
         </div>
-        {calc.distribucionMsg && (
+        {calc.distribucionMsg && !calc.distribucionExcedida && (
           <p style={{ color: calc.distribucionOk ? C.green : C.highlightText, fontFamily: "Inter, sans-serif" }} className="text-sm -mt-3">
             {calc.distribucionMsg}
           </p>

@@ -1,8 +1,9 @@
 // Lógica pura de la pantalla de materia: textos, simulador y datos de las gráficas.
 // Recibe la escala y el formateador (crearFormateador): ningún texto ni cálculo asume 0, 5 o 3.
+import { formatearPorcentaje } from "./calculos.js";
 import { estaEnEscala, exigirEscala, redondearArriba, tolerancia } from "./escala.js";
 
-const pct = (n) => `${Math.round(n)}%`;
+const pct = (n) => `${formatearPorcentaje(n)}%`;
 
 // Mensaje principal de la materia. tono: "ok" | "atencion" | "riesgo" | "neutro"
 export function mensajeMateria(materia, calc, fmt) {
@@ -20,8 +21,13 @@ export function mensajeMateria(materia, calc, fmt) {
         ? `La nota para aprobar de esta materia (${fmt.notaSola(calc.notaMinima)}) debe ser mayor que la mínima de la escala (${fmt.minimo}).`
         : `La nota mínima de esta materia (${fmt.notaSola(calc.notaMinima)}) está fuera de la escala ${fmt.rango}.`);
     }
-    partes.push(n > 1 ? "Corrígelas para ver tu estado real." : "Corrígelo para ver tu estado real.");
+    const totalProblemas = n + (calc.minimaFueraDeEscala ? 1 : 0);
+    partes.push(totalProblemas > 1 ? "Corrígelas para ver tu estado real." : "Corrígela para ver tu estado real.");
+    if (calc.distribucionExcedida && calc.distribucionMsg) partes.push(calc.distribucionMsg);
     return { tono: "atencion", titulo: "Revisa tus notas", detalle: partes.join(" ") };
+  }
+  if (calc.estadoKey === "revisar_porcentajes") {
+    return { tono: "atencion", titulo: "Revisa los porcentajes", detalle: calc.distribucionMsg };
   }
   if (evals.length === 0) {
     return { tono: "neutro", titulo: "Aquí empieza tu materia", detalle: "Agrega tus evaluaciones y te diré cuánto necesitas para aprobar." };
@@ -34,7 +40,7 @@ export function mensajeMateria(materia, calc, fmt) {
   if (calc.estadoKey === "imposible") {
     return calc.porcentajePendiente <= 0
       ? { tono: "riesgo", titulo: "La materia terminó", detalle: `Cerraste en ${fmt.calculo(calc.notaAcumulada)} y la mínima era ${min}.` }
-      : { tono: "riesgo", titulo: "Aprobar ya no es posible", detalle: `Ni con ${fmt.maximo} en el ${faltante} que falta llegarías a ${fmt.calculo(calc.notaMaxima)} (la mínima es ${min}).` };
+      : { tono: "riesgo", titulo: "Aprobar ya no es posible", detalle: `Aun sacando ${fmt.maximo} en el ${faltante} que falta, alcanzarías como máximo ${fmt.calculo(calc.notaMaxima)} (la mínima es ${min}).` };
   }
   const necesita = `Necesitas ${fmt.necesaria(calc.notaNecesaria)} en el ${faltante} que falta para llegar a ${min}.`;
   if (calc.estadoKey === "bien") return { tono: "ok", titulo: "Vas bien", detalle: necesita };
