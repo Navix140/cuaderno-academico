@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { BookOpen, CalendarDays, LayoutGrid, Settings } from "lucide-react";
-import { cargarDatos, configuracionNueva, datosDeCopia, guardarCopia, guardarDatos, leerCopia, obtenerAlmacen, prepararReemplazo, serializar } from "./lib/almacenamiento.js";
+import { CLAVE_DATOS, cargarDatos, configuracionNueva, datosDeCopia, guardarCopia, guardarDatos, leerCopia, leerDatosExternos, obtenerAlmacen, prepararReemplazo, serializar } from "./lib/almacenamiento.js";
 import { ConfiguracionProvider } from "./lib/useConfiguracion.js";
 import { descargarTexto } from "./lib/descarga.js";
 import { crearRespaldo, nombreArchivo } from "./lib/respaldo.js";
@@ -27,6 +27,10 @@ export default function App() {
   const [estadoGuardado, setEstadoGuardado] = useState("normal");
   const [copiaEscala, setCopiaEscala] = useState(null); // la copia que deja cada cambio de escala (para poder volver)
   const [saneado, setSaneado] = useState(null); // { corregidos, descartados } al abrir
+  const [conflicto, setConflicto] = useState(null); // { tipo, crudo, razon?, requiereRevision?, error? }
+  const ultimoPersistidoRef = useRef(null); // último JSON crudo de CLAVE_DATOS leído/guardado por esta pestaña
+  const skipGuardarRef = useRef(false); // evita reescribir lo mismo tras sincronizar o cargar limpio
+  const forzarGuardadoRef = useRef(false); // true solo tras acciones explícitas (p. ej. salir de protección)
   const [focoMateriaId, setFocoMateriaId] = useState(null);
   const [focoFecha, setFocoFecha] = useState(null);
   const [accion, setAccion] = useState(null); // "nueva-materia" | "nuevo-evento" (desde Inicio)
@@ -53,16 +57,29 @@ export default function App() {
   // modo protegido y el guardado automático queda desactivado hasta que la persona decida.
   // Devuelve true si la carga fue sana.
   const cargar = () => {
-    const r = cargarDatos();
+    const almacen = obtenerAlmacen();
+    let crudoAntes = null;
+    if (almacen) {
+      try { crudoAntes = almacen.getItem(CLAVE_DATOS); } catch { crudoAntes = null; }
+    }
+    const r = cargarDatos(almacen);
     if (r.estado === "protegido") {
+      ultimoPersistidoRef.current = null;
+      skipGuardarRef.current = false;
+      setConflicto(null);
       setProteccion(r);
       setPuedeGuardar(false);
       return false;
     }
+    const limpioSinCambios = r.estado === "ok" && !r.migrado && r.descartados + r.corregidos === 0;
+    const serializado = r.estado === "ok" ? serializar(r.datos) : null;
+    ultimoPersistidoRef.current = r.estado === "ok" ? crudoAntes : null;
+    skipGuardarRef.current = limpioSinCambios && crudoAntes === serializado;
+    setConflicto(null);
     setMaterias(r.datos.materias);
     setEventos(r.datos.eventos);
     setConfiguracion(r.datos.configuracion);
-    setCopiaEscala(leerCopia(obtenerAlmacen(), "escala"));
+    setCopiaEscala(leerCopia(almacen, "escala"));
     setProteccion(null);
     setPuedeGuardar(r.puedeGuardar);
     setEstadoGuardado(r.estado === "sin_acceso" ? "no_disponible" : "normal");
@@ -75,32 +92,139 @@ export default function App() {
     setLoaded(true);
   }, []);
 
-  // Intenta guardar y recuerda si funcionó. El aviso de fallo solo se quita cuando un guardado se comprueba bien.
+  // Evalúa un cambio externo en CLAVE_DATOS sin escribir jamás en localStorage.
+  const procesarCambioExterno = (crudo, { forzarConflicto = false } = {}) => {
+    const almacen = obtenerAlmacen();
+    const { materias: m, eventos: ev, configuracion: cfg, estadoGuardado: eg, conflicto: conf } = estadoActualRef.current;
+    const actualSerializado = serializar({ materias: m, eventos: ev, configuracion: cfg });
+    const hayCambiosLocales = forzarConflicto
+      || eg === "fallo"
+      || conf !== null
+      || (ultimoPersistidoRef.current !== null && actualSerializado !== ultimoPersistidoRef.current);
+
+    const r = leerDatosExternos(crudo);
+    if (r.estado === "protegido") {
+      setConflicto({ tipo: "externo_invalido", razon: r.razon, crudo });
+      return;
+    }
+
+    const externoLimpio = !r.migrado && r.descartados + r.corregidos === 0;
+    if (!hayCambiosLocales && externoLimpio) {
+      skipGuardarRef.current = true;
+      ultimoPersistidoRef.current = crudo;
+      setMaterias(r.datos.materias);
+      setEventos(r.datos.eventos);
+      setConfiguracion(r.datos.configuracion);
+      setCopiaEscala(leerCopia(almacen, "escala"));
+      setSaneado(null);
+      setConflicto(null);
+      return;
+    }
+
+    setConflicto({
+      tipo: "conflicto",
+      crudo,
+      requiereRevision: !externoLimpio,
+    });
+  };
+
+  // Intenta guardar y recuerda si funcionó. Antes de escribir, comprueba si otra pestaña cambió CLAVE_DATOS.
   const intentarGuardar = () => {
-    const ok = guardarDatos({ materias, eventos, configuracion });
+    const almacen = obtenerAlmacen();
+    if (!forzarGuardadoRef.current && almacen && ultimoPersistidoRef.current !== null) {
+      let actualEnAlmacen;
+      try {
+        actualEnAlmacen = almacen.getItem(CLAVE_DATOS);
+      } catch {
+        setEstadoGuardado("fallo");
+        return false;
+      }
+      if (actualEnAlmacen !== ultimoPersistidoRef.current) {
+        procesarCambioExterno(actualEnAlmacen, { forzarConflicto: true });
+        return false;
+      }
+    }
+    const ok = guardarDatos({ materias, eventos, configuracion }, almacen);
+    if (ok) {
+      ultimoPersistidoRef.current = serializar({ materias, eventos, configuracion });
+      forzarGuardadoRef.current = false;
+    }
     setEstadoGuardado((previo) => (ok ? (previo === "fallo" ? "recuperado" : previo) : "fallo"));
     return ok;
   };
   const intentarGuardarRef = useRef(intentarGuardar);
   intentarGuardarRef.current = intentarGuardar;
 
+  const estadoActualRef = useRef({ materias, eventos, configuracion, estadoGuardado, conflicto, proteccion, loaded });
+  estadoActualRef.current = { materias, eventos, configuracion, estadoGuardado, conflicto, proteccion, loaded };
+  const procesarCambioExternoRef = useRef(procesarCambioExterno);
+  procesarCambioExternoRef.current = procesarCambioExterno;
+
   useEffect(() => {
-    if (!loaded || !puedeGuardar) return;
+    if (!loaded || !puedeGuardar || conflicto) return;
+    if (skipGuardarRef.current) {
+      skipGuardarRef.current = false;
+      return;
+    }
     intentarGuardar();
-  }, [materias, eventos, configuracion, loaded, puedeGuardar]);
+  }, [materias, eventos, configuracion, loaded, puedeGuardar, conflicto]);
+
+  // Sincronización entre pestañas: reacciona a CLAVE_DATOS (y a clear() si eliminó CLAVE_DATOS) y se limpia al desmontar.
+  useEffect(() => {
+    const alCambiarStorage = (e) => {
+      if (e.key !== CLAVE_DATOS && e.key !== null) return;
+      const actual = estadoActualRef.current;
+      if (!actual.loaded || actual.proteccion) return;
+      const almacen = obtenerAlmacen();
+      if (!almacen) return;
+      if (e.storageArea && e.storageArea !== almacen) return;
+      let crudo;
+      try {
+        crudo = almacen.getItem(CLAVE_DATOS);
+      } catch {
+        return;
+      }
+      if (e.key === null && crudo !== null) return;
+      if (crudo === ultimoPersistidoRef.current) return;
+      procesarCambioExternoRef.current(crudo);
+    };
+    window.addEventListener("storage", alCambiarStorage);
+    return () => window.removeEventListener("storage", alCambiarStorage);
+  }, []);
+
+  // Resolución explícita: sobrescribir lo guardado por otra pestaña conservando una copia previa.
+  const mantenerDatosLocales = () => {
+    const almacen = obtenerAlmacen();
+    if (typeof conflicto?.crudo === "string" && !prepararReemplazo(conflicto.crudo, almacen)) {
+      setConflicto((prev) => (prev ? { ...prev, error: "No pude guardar una copia de los datos reemplazados. Descarga un respaldo y libera espacio." } : prev));
+      return false;
+    }
+    const ok = guardarDatos({ materias, eventos, configuracion }, almacen);
+    if (!ok) {
+      setEstadoGuardado("fallo");
+      setConflicto((prev) => (prev ? { ...prev, error: "No pude guardar tus datos locales. Descarga un respaldo e inténtalo de nuevo." } : prev));
+      return false;
+    }
+    ultimoPersistidoRef.current = serializar({ materias, eventos, configuracion });
+    forzarGuardadoRef.current = false;
+    setConflicto(null);
+    setEstadoGuardado((previo) => (previo === "fallo" ? "recuperado" : "normal"));
+    return true;
+  };
 
   // Mientras no se pueda guardar, al volver a la pestaña se reintenta (quizá ya liberaste espacio).
   useEffect(() => {
-    if (estadoGuardado !== "fallo") return undefined;
+    if (estadoGuardado !== "fallo" || conflicto) return undefined;
     const alVolver = () => intentarGuardarRef.current();
     window.addEventListener("focus", alVolver);
     return () => window.removeEventListener("focus", alVolver);
-  }, [estadoGuardado]);
+  }, [estadoGuardado, conflicto]);
 
   const descargarRespaldoAhora = () => descargarTexto(nombreArchivo(), JSON.stringify(crearRespaldo({ materias, eventos, configuracion }), null, 2));
 
-  // Cambiar la escala: antes se guarda una copia de TODO tal como está; sin copia no se cambia nada.
+  // Cambiar la escala: antes se guarda una copia de TODO tal como está; sin copia o con conflicto no se cambia nada.
   const aplicarCambioDeEscala = (nuevaConfiguracion, nuevasMaterias) => {
+    if (conflicto) return false;
     const almacen = obtenerAlmacen();
     if (!guardarCopia(almacen, "escala", serializar({ materias, eventos, configuracion }))) return false;
     setCopiaEscala(leerCopia(almacen, "escala"));
@@ -110,6 +234,7 @@ export default function App() {
   };
   // Volver a los datos de la copia. Lo que había se guarda en su lugar, así que se puede ir y volver.
   const deshacerCambioDeEscala = () => {
+    if (conflicto) return false;
     const almacen = obtenerAlmacen();
     const datos = datosDeCopia(leerCopia(almacen, "escala"));
     if (!datos) return false;
@@ -125,6 +250,8 @@ export default function App() {
   // Salir del modo protegido (importar un respaldo o empezar de cero): primero se copia el original.
   const salirDeProteccion = (nuevos) => {
     if (!prepararReemplazo(proteccion?.crudo)) return false;
+    forzarGuardadoRef.current = true;
+    setConflicto(null);
     setMaterias(nuevos.materias);
     setEventos(nuevos.eventos);
     setConfiguracion(nuevos.configuracion ?? configuracionNueva());
@@ -203,11 +330,14 @@ export default function App() {
         <AvisoDatos
           estado={proteccion ? "normal" : estadoGuardado}
           saneado={proteccion ? null : saneado}
+          conflicto={proteccion ? null : conflicto}
           hayDatos={materias.length + eventos.length > 0}
           onDescargar={descargarRespaldoAhora}
           onReintentar={intentarGuardar}
           onCerrarRecuperado={() => setEstadoGuardado("normal")}
           onCerrarSaneado={() => setSaneado(null)}
+          onUsarExterno={cargar}
+          onMantenerLocal={mantenerDatosLocales}
         />
       </header>
 

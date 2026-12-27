@@ -1,4 +1,5 @@
 import { Check, Download, Info, RefreshCw, ShieldAlert, X } from "lucide-react";
+import { useConfirmar } from "../lib/useConfirmar.js";
 import { C } from "../tema.js";
 import { BotonPrimario, BotonSecundario } from "./ui.jsx";
 
@@ -9,6 +10,8 @@ import { BotonPrimario, BotonSecundario } from "./ui.jsx";
                     NO desaparece hasta que un guardado se comprueba bien.
    - recuperado:    el guardado volvió a funcionar (se puede cerrar).
    - saneado:       al abrir, se corrigieron o quitaron datos inválidos; la copia del original quedó guardada.
+   - conflicto:     otra pestaña cambió los datos mientras había cambios locales pendientes, datos que
+                    requieren revisión, o un contenido inválido/eliminado. El guardado automático queda en pausa.
    ============================================================ */
 const fuente = { fontFamily: "Inter, sans-serif" };
 
@@ -30,10 +33,22 @@ function Franja({ tono, icono: Icono, titulo, role, children, acciones }) {
 
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
-export function AvisoDatos({ estado, saneado, hayDatos, onDescargar, onReintentar, onCerrarRecuperado, onCerrarSaneado }) {
+export function AvisoDatos({
+  estado, saneado, conflicto, hayDatos,
+  onDescargar, onReintentar, onCerrarRecuperado, onCerrarSaneado,
+  onUsarExterno, onMantenerLocal,
+}) {
+  const [confirmarLocal, setConfirmarLocal] = useConfirmar();
   const descargar = (
     <BotonPrimario onClick={onDescargar} disabled={!hayDatos}><Download size={15} /> Descargar respaldo ahora</BotonPrimario>
   );
+  const mantenerLocal = () => {
+    if (!confirmarLocal) { setConfirmarLocal(true); return; }
+    setConfirmarLocal(false);
+    onMantenerLocal();
+  };
+  const externoInvalido = conflicto?.tipo === "externo_invalido";
+  const externoEliminado = externoInvalido && conflicto?.razon === "eliminado";
   return (
     <>
       {estado === "no_disponible" && (
@@ -54,6 +69,43 @@ export function AvisoDatos({ estado, saneado, hayDatos, onDescargar, onReintenta
         >
           El navegador no está dejando guardar (quizá no queda espacio). Descarga un respaldo para proteger tus datos y libera espacio
           (borra datos de otros sitios o archivos del navegador). Este aviso desaparecerá cuando se compruebe que el guardado funciona.
+        </Franja>
+      )}
+      {conflicto && (
+        <Franja
+          tono={externoInvalido ? "alerta" : "info"} icono={ShieldAlert} role="alert"
+          titulo={
+            externoEliminado
+              ? "Otra pestaña borró los datos guardados"
+              : externoInvalido
+                ? "Otra pestaña dejó datos inválidos o incompatibles"
+                : "Se detectaron cambios en otra pestaña"
+          }
+          acciones={(
+            <>
+              <BotonPrimario onClick={onUsarExterno}>
+                <RefreshCw size={15} /> {externoInvalido ? "Reintentar lectura" : "Usar datos de la otra pestaña"}
+              </BotonPrimario>
+              <BotonSecundario onClick={mantenerLocal} style={confirmarLocal ? { color: C.red, border: `1px solid ${C.red}` } : undefined}>
+                {confirmarLocal ? "Confirmar: sobrescribir lo guardado" : "Mantener mis datos"}
+              </BotonSecundario>
+              <BotonSecundario onClick={onDescargar} disabled={!hayDatos}><Download size={15} /> Descargar respaldo</BotonSecundario>
+            </>
+          )}
+        >
+          {externoEliminado
+            ? "Mantuve tus datos actuales en pantalla y pausé el guardado automático para no sobrescribir nada sin tu permiso."
+            : externoInvalido
+              ? "No reemplacé tus datos actuales ni los sobrescribí: el guardado automático está en pausa hasta que decidas qué hacer."
+              : conflicto.requiereRevision
+                ? "Los datos guardados por la otra pestaña necesitan migración o saneamiento antes de cargarse. El guardado automático está en pausa hasta que decidas qué hacer."
+                : "Tienes cambios locales sin guardar o diferentes de lo guardado por la otra pestaña. Pausé el guardado automático para no perder ni sobrescribir datos en silencio."}
+          {confirmarLocal && (
+            <> <strong>Advertencia:</strong> si confirmas, tus datos locales reemplazarán lo que está guardado actualmente (se intentará guardar una copia del contenido reemplazado).</>
+          )}
+          {conflicto.error && (
+            <> <strong>{conflicto.error}</strong></>
+          )}
         </Franja>
       )}
       {estado === "recuperado" && (
