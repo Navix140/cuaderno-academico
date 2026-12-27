@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { analizarCambio, cambiaElSentidoDeLasNotas, escalasIguales, sugerirAprobacion } from "../../lib/cambioEscala.js";
 import { describirCopia } from "../../lib/almacenamiento.js";
 import { ESCALA_PREDETERMINADA, MAX_DECIMALES, SEPARADORES, crearFormateador, validarEscala } from "../../lib/escala.js";
@@ -23,20 +23,38 @@ const PRESETS = [
   ["1–7", { min: 1, max: 7, aprobacion: 4, decimales: 1 }],
 ];
 const aTexto = (e) => ({ min: String(e.min), max: String(e.max), aprobacion: String(e.aprobacion), decimales: String(e.decimales) });
+const textosIguales = (a, b) => a.min === b.min && a.max === b.max && a.aprobacion === b.aprobacion && a.decimales === b.decimales;
 const numero = (t) => (t.trim() === "" ? NaN : Number(t));
 
 export function AjustesModule({ materias, configuracion, copiaEscala, onAplicar, onFormato, onDeshacer }) {
   const actual = configuracion.escala;
   const [campos, setCampos] = useState(() => aTexto(actual));
   const [aprobacionManual, setAprobacionManual] = useState(false);
+  const [borradorPendiente, setBorradorPendiente] = useState(false);
+  const [actualizadoAfuera, setActualizadoAfuera] = useState(false);
+  const borradorRef = useRef(false);
+  borradorRef.current = borradorPendiente;
   const [dialogo, setDialogo] = useState(false);
   const [mensaje, setMensaje] = useState(null);
   const [armado, setArmado] = useConfirmar();
 
-  // Si la escala vigente cambia por otra vía (aplicar, volver atrás, importar un respaldo), el formulario la sigue.
+  const limpiarBorrador = () => {
+    borradorRef.current = false;
+    setBorradorPendiente(false);
+    setActualizadoAfuera(false);
+    setAprobacionManual(false);
+  };
+
+  // Si la escala vigente cambia por otra vía (aplicar, volver atrás, importar un respaldo o
+  // sincronización entre pestañas), el formulario solo la sigue si no hay cambios locales sin aplicar.
   useEffect(() => {
+    if (borradorRef.current) {
+      setActualizadoAfuera(true);
+      return;
+    }
     setCampos(aTexto(actual));
     setAprobacionManual(false);
+    setActualizadoAfuera(false);
   }, [actual.min, actual.max, actual.aprobacion, actual.decimales]);
 
   const nueva = { min: numero(campos.min), max: numero(campos.max), aprobacion: numero(campos.aprobacion), decimales: numero(campos.decimales) };
@@ -63,11 +81,28 @@ export function AjustesModule({ materias, configuracion, copiaEscala, onAplicar,
           siguiente.aprobacion = String(sugerirAprobacion(actual, destino));
         }
       }
+      const dirty = !textosIguales(siguiente, aTexto(actual));
+      borradorRef.current = dirty;
+      setBorradorPendiente(dirty);
+      if (!dirty) setActualizadoAfuera(false);
       return siguiente;
     });
   };
-  const usarPreset = (escala) => { setMensaje(null); setAprobacionManual(true); setCampos(aTexto(escala)); };
-  const descartar = () => { setMensaje(null); setAprobacionManual(false); setCampos(aTexto(actual)); };
+  const usarPreset = (escala) => {
+    setMensaje(null);
+    setAprobacionManual(true);
+    const siguiente = aTexto(escala);
+    const dirty = !textosIguales(siguiente, aTexto(actual));
+    borradorRef.current = dirty;
+    setBorradorPendiente(dirty);
+    if (!dirty) setActualizadoAfuera(false);
+    setCampos(siguiente);
+  };
+  const descartar = () => {
+    setMensaje(null);
+    limpiarBorrador();
+    setCampos(aTexto(actual));
+  };
 
   const resultado = (ok, rango, analisis) => {
     if (!ok) return setMensaje({ tipo: "error", texto: "No pude guardar una copia de tus datos antes del cambio, así que no cambié nada. Libera espacio del navegador e inténtalo de nuevo." });
@@ -81,18 +116,19 @@ export function AjustesModule({ materias, configuracion, copiaEscala, onAplicar,
     if (hayNotas && cambiaElSentidoDeLasNotas(actual, nueva)) { setDialogo(true); return; }
     const ok = onAplicar({ escala: nueva, formato: configuracion.formato }, materias);
     resultado(ok, crearFormateador({ escala: nueva, formato: configuracion.formato }).rango, analisis);
-    if (ok) setAprobacionManual(false);
+    if (ok) limpiarBorrador();
   };
   const confirmarDialogo = (materiasNuevas) => {
     const ok = onAplicar({ escala: nueva, formato: configuracion.formato }, materiasNuevas);
     setDialogo(false);
     resultado(ok, crearFormateador({ escala: nueva, formato: configuracion.formato }).rango, null);
-    if (ok) setAprobacionManual(false);
+    if (ok) limpiarBorrador();
   };
   const volver = () => {
     if (!armado) { setArmado(true); return; }
     setArmado(false);
     const ok = onDeshacer();
+    if (ok) limpiarBorrador();
     setMensaje(ok
       ? { tipo: "ok", texto: "Listo: volví a tus datos de antes del cambio. Lo que tenías hasta ahora quedó guardado por si quieres regresar." }
       : { tipo: "error", texto: "No pude guardar una copia de lo actual antes de volver, así que no cambié nada." });
@@ -153,9 +189,15 @@ export function AjustesModule({ materias, configuracion, copiaEscala, onAplicar,
           {campo("decimales", "Decimales permitidos", `De 0 a ${MAX_DECIMALES}.`, { min: 0, max: MAX_DECIMALES, step: 1 })}
         </div>
 
+        {actualizadoAfuera && (
+          <p role="status" style={{ ...fuente, color: C.highlightText }} className="text-xs font-medium">
+            La escala activa cambió en otra pestaña. Conservé tu borrador: aplícalo o descártalo para cargar la escala actual.
+          </p>
+        )}
+
         <div className="flex flex-wrap gap-2">
           <BotonPrimario disabled={!cambiada} onClick={aplicar}>Aplicar la escala</BotonPrimario>
-          <BotonSecundario disabled={escalasIguales(nueva, actual) && !Object.values(campos).some((v, i) => v !== Object.values(aTexto(actual))[i])} onClick={descartar}>Descartar cambios</BotonSecundario>
+          <BotonSecundario disabled={escalasIguales(nueva, actual) && !borradorPendiente && textosIguales(campos, aTexto(actual))} onClick={descartar}>Descartar cambios</BotonSecundario>
         </div>
         {!validacion.ok && <p role="status" style={{ ...fuente, color: C.inkSoft }} className="text-xs">Corrige los campos marcados para poder aplicar la escala.</p>}
         {validacion.ok && !cambiada && <p style={{ ...fuente, color: C.inkSoft }} className="text-xs">La escala escrita es la que ya usas.</p>}

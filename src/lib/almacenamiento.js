@@ -235,3 +235,15 @@ export function describirCopia(copia) {
   const fecha = new Date(copia.guardadoEn);
   return { escala: datos.configuracion.escala, formato: datos.configuracion.formato, guardadoEn: Number.isNaN(fecha.getTime()) ? null : fecha };
 }
+
+// Valida datos provenientes de otra pestaña reutilizando cargarDatos sobre un almacén en memoria:
+// nunca escribe en localStorage ni modifica el texto original externo.
+export function leerDatosExternos(crudo, ahora = new Date()) {
+  if (typeof crudo !== "string") return protegido("eliminado", null);
+  const memoria = new Map([[CLAVE_DATOS, crudo]]);
+  const almacenTemporal = {
+    getItem: (k) => (memoria.has(k) ? memoria.get(k) : null),
+    setItem: (k, v) => { memoria.set(k, String(v)); },
+  };
+  return cargarDatos(almacenTemporal, { ahora });
+}

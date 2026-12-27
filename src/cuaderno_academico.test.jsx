@@ -2185,3 +2185,296 @@ describe("eventos completados", () => {
     expect(casilla("Viejo").getAttribute("aria-checked")).toBe("false");
   });
 });
+
+describe("sincronización segura entre pestañas", () => {
+  const hoyIso = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const emitirStorage = (key, newValue, storageArea = localStorage) => {
+    const ev = new StorageEvent("storage", { key, newValue, storageArea });
+    window.dispatchEvent(ev);
+  };
+  const materia = (id, nombre, evals = []) => ({ id, nombre, notaMinima: null, evaluaciones: evals });
+  const evento = (id, titulo, fecha = hoyIso()) => ({
+    id, titulo, fecha, hora: "", tipo: "Examen", prioridad: "Alta", descripcion: "", completado: false,
+  });
+
+  it("detecta un cambio externo válido y actualiza materias, eventos y configuración sin recargar", async () => {
+    localStorage.setItem(CLAVE, datosV2([materia("m1", "Cálculo")]));
+    await abrirApp();
+    expect(screen.getByText("Cálculo")).toBeTruthy();
+
+    const nuevaConfig = { escala: { min: 0, max: 100, aprobacion: 60, decimales: 0 }, formato: { separador: ",", mostrarEscala: true } };
+    const externo = datosV2(
+      [materia("m2", "Álgebra", [{ id: "e1", nombre: "P1", porcentaje: 50, nota: 70 }, { id: "e2", nombre: "P2", porcentaje: 50, nota: "" }])],
+      { eventos: [evento("ev1", "Parcial de Álgebra")], configuracion: nuevaConfig },
+    );
+    localStorage.setItem(CLAVE, externo);
+    emitirStorage(CLAVE, externo);
+
+    expect(await screen.findByText("Álgebra")).toBeTruthy();
+    expect(screen.getByText("Parcial de Álgebra")).toBeTruthy();
+    // Configuración/escala actualizada en la interfaz (formato con coma y "/ 100")
+    expect(screen.getByText("50,00 / 100")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    // No sobrescribe ni altera los datos externos
+    expect(localStorage.getItem(CLAVE)).toBe(externo);
+  });
+
+  it("ignora eventos storage de otras claves y de sessionStorage", async () => {
+    localStorage.setItem(CLAVE, datosV2([materia("m1", "Cálculo")]));
+    await abrirApp();
+
+    const otra = datosV2([materia("m9", "Invasora")]);
+    emitirStorage("otra-clave", otra, localStorage);
+    emitirStorage("cuaderno-academico-respaldo", JSON.stringify({ fecha: hoyIso() }), localStorage);
+    emitirStorage(CLAVE, otra, sessionStorage);
+
+    expect(screen.getByText("Cálculo")).toBeTruthy();
+    expect(screen.queryByText("Invasora")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("datos externos inválidos o eliminados no reemplazan el estado actual y pausan el guardado automático", async () => {
+    localStorage.setItem(CLAVE, datosV2([materia("m1", "Cálculo")]));
+    await abrirApp();
+
+    localStorage.setItem(CLAVE, "{{{ corrupto");
+    emitirStorage(CLAVE, "{{{ corrupto");
+
+    const aviso = await screen.findByRole("alert");
+    expect(aviso.textContent).toMatch(/Otra pestaña dejó datos inválidos o incompatibles/);
+    expect(screen.getByText("Cálculo")).toBeTruthy();
+
+    // Editar localmente mientras hay conflicto NO sobrescribe el contenido guardado
+    nav("Notas");
+    fireEvent.click(boton(/Nueva materia/));
+    fireEvent.change(screen.getByPlaceholderText(/Nombre de la materia/), { target: { value: "Química" } });
+    fireEvent.click(screen.getByRole("button", { name: "Crear" }));
+    expect(await screen.findByRole("heading", { name: "Química" })).toBeTruthy();
+    expect(localStorage.getItem(CLAVE)).toBe("{{{ corrupto");
+
+    // También detecta si otra pestaña borró la clave principal
+    localStorage.removeItem(CLAVE);
+    emitirStorage(CLAVE, null);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Otra pestaña borró los datos guardados/);
+  });
+
+  it("protege cambios locales pendientes ante un cambio externo y permite resolverlo explícitamente (usar externo o mantener local)", async () => {
+    const inicial = datosV2([materia("m1", "Cálculo")]);
+    localStorage.setItem(CLAVE, inicial);
+    await abrirApp();
+
+    // Provoca un cambio local pendiente (falla el guardado de la clave principal)
+    const originalSetItem = Storage.prototype.setItem;
+    const espia = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (k, v) {
+      if (k === CLAVE) throw new DOMException("quota", "QuotaExceededError");
+      return originalSetItem.call(this, k, v);
+    });
+    nav("Notas");
+    fireEvent.click(boton(/Nueva materia/));
+    fireEvent.change(screen.getByPlaceholderText(/Nombre de la materia/), { target: { value: "LocalPendiente" } });
+    fireEvent.click(screen.getByRole("button", { name: "Crear" }));
+    await screen.findByRole("heading", { name: "LocalPendiente" });
+    espia.mockRestore();
+
+    // Otra pestaña guarda datos distintos mientras esta tiene un cambio pendiente sin guardar
+    const externo = datosV2([materia("m2", "DesdeOtraPestaña")]);
+    localStorage.setItem(CLAVE, externo);
+    emitirStorage(CLAVE, externo);
+
+    expect((await screen.findByText(/Se detectaron cambios en otra pestaña/)).closest('[role="alert"]')).toBeTruthy();
+    // Conserva los datos locales en pantalla y no sobrescribe el externo
+    expect(screen.getByRole("heading", { name: "LocalPendiente" })).toBeTruthy();
+    expect(localStorage.getItem(CLAVE)).toBe(externo);
+
+    // Resolución explícita A: mantener datos locales (requiere doble confirmación y guarda copia del externo)
+    fireEvent.click(boton(/Mantener mis datos/));
+    expect(screen.getByText(/Advertencia:/)).toBeTruthy();
+    expect(localStorage.getItem(CLAVE)).toBe(externo); // un solo clic aún no sobrescribe
+    fireEvent.click(boton(/Confirmar: sobrescribir lo guardado/));
+    await waitFor(() => expect(guardado().materias.map((m) => m.nombre)).toEqual(["Cálculo", "LocalPendiente"]));
+    expect(JSON.parse(localStorage.getItem("cuaderno-academico-copia-reemplazo")).crudo).toBe(externo);
+    expect(screen.queryByText(/Se detectaron cambios en otra pestaña/)).toBeNull();
+  });
+
+  it("resolución explícita: usar datos de la otra pestaña reemplaza el estado local y limpia el conflicto", async () => {
+    const inicial = datosV2([materia("m1", "Cálculo")]);
+    localStorage.setItem(CLAVE, inicial);
+    await abrirApp();
+
+    // Fuerza conflicto al escribir cuando localStorage ya cambió sin evento previo
+    const externo = datosV2([materia("m2", "Biología")]);
+    localStorage.setItem(CLAVE, externo);
+
+    nav("Notas");
+    fireEvent.click(boton(/Nueva materia/));
+    fireEvent.change(screen.getByPlaceholderText(/Nombre de la materia/), { target: { value: "LocalEnRiesgo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Crear" }));
+
+    expect(await screen.findByText(/Se detectaron cambios en otra pestaña/)).toBeTruthy();
+    expect(localStorage.getItem(CLAVE)).toBe(externo); // el guardado automático NO sobrescribió Biología
+
+    fireEvent.click(boton(/Usar datos de la otra pestaña/));
+    await waitFor(() => expect(screen.queryByText(/Se detectaron cambios en otra pestaña/)).toBeNull());
+    nav("Inicio");
+    expect(screen.getByText("Biología")).toBeTruthy();
+    expect(screen.queryByText("LocalEnRiesgo")).toBeNull();
+  });
+
+  it("un dato externo que requiere migración o saneamiento se marca para revisión y no se reescribe en silencio", async () => {
+    localStorage.setItem(CLAVE, datosV2([materia("m1", "Cálculo")]));
+    await abrirApp();
+
+    const antiguo = JSON.stringify({ materias: [materia("m2", "Historia")], eventos: [] });
+    localStorage.setItem(CLAVE, antiguo);
+    emitirStorage(CLAVE, antiguo);
+
+    expect(await screen.findByText(/necesitan migración o saneamiento/)).toBeTruthy();
+    expect(screen.getByText("Cálculo")).toBeTruthy();
+    expect(localStorage.getItem(CLAVE)).toBe(antiguo);
+  });
+
+  it("el listener storage se elimina correctamente al desmontar la aplicación", async () => {
+    const addSpy = vi.spyOn(window, "addEventListener");
+    const removeSpy = vi.spyOn(window, "removeEventListener");
+    localStorage.setItem(CLAVE, datosV2([materia("m1", "Cálculo")]));
+
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 2, name: /^(Buenos días|Buenas tardes|Buenas noches)$/ });
+    const registrado = addSpy.mock.calls.find(([tipo]) => tipo === "storage")?.[1];
+    expect(typeof registrado).toBe("function");
+
+    unmount();
+    expect(removeSpy).toHaveBeenCalledWith("storage", registrado);
+    addSpy.mockRestore();
+    removeSpy.mockRestore();
+  });
+
+  it("en modo protegido, un evento storage externo no saca silenciosamente de la pantalla de recuperación", async () => {
+    const danado = "{{{ roto";
+    localStorage.setItem(CLAVE, danado);
+    render(<App />);
+    await screen.findByRole("heading", { level: 2, name: "Protegimos tus datos" });
+
+    const valido = datosV2([materia("m2", "Química")]);
+    localStorage.setItem(CLAVE, valido);
+    emitirStorage(CLAVE, valido);
+
+    expect(screen.getByRole("heading", { level: 2, name: "Protegimos tus datos" })).toBeTruthy();
+    expect(screen.queryByText("Química")).toBeNull();
+  });
+
+  it("detecta StorageEvent con key null (clear) cuando la clave principal fue eliminada y lo ignora si sigue presente", async () => {
+    const inicial = datosV2([materia("m1", "Cálculo")]);
+    localStorage.setItem(CLAVE, inicial);
+    await abrirApp();
+
+    // Si la clave principal sigue intacta, key === null se ignora
+    emitirStorage(null, null, localStorage);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Cálculo")).toBeTruthy();
+
+    // Si localStorage.clear() eliminó la clave principal, avisa y pausa el guardado automático
+    localStorage.clear();
+    emitirStorage(null, null, localStorage);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Otra pestaña borró los datos guardados/);
+    expect(screen.getByText("Cálculo")).toBeTruthy();
+    expect(localStorage.getItem(CLAVE)).toBeNull();
+  });
+
+  it("bloquea aplicarCambioDeEscala y deshacerCambioDeEscala mientras exista un conflicto abierto", async () => {
+    const inicial = datosV2([materia("m1", "Cálculo", [{ id: "e1", nombre: "P1", porcentaje: 100, nota: 3.5 }])]);
+    localStorage.setItem(CLAVE, inicial);
+    await abrirApp();
+
+    // Genera una copia de escala previa cambiando 0–5 → 0–100 antes del conflicto
+    fireEvent.click(screen.getByRole("button", { name: "Ajustes" }));
+    await screen.findByRole("heading", { level: 2, name: "Ajustes" });
+    fireEvent.click(boton(/^0–100$/));
+    fireEvent.click(boton(/Aplicar la escala/));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Cambiar la escala de calificación" })).getByRole("button", { name: "Aplicar el cambio" }));
+    await waitFor(() => expect(guardado().configuracion.escala.max).toBe(100));
+    const copiaAntes = localStorage.getItem("cuaderno-academico-copia-escala");
+
+    // Ahora otra pestaña deja datos corruptos -> conflicto activo
+    localStorage.setItem(CLAVE, "{{{ roto");
+    emitirStorage(CLAVE, "{{{ roto");
+    await screen.findByText(/Otra pestaña dejó datos inválidos o incompatibles/);
+
+    // 1. Intentar aplicar otro cambio de escala: bloqueado, no toca copia-escala ni estado
+    fireEvent.click(boton(/^0–10$/));
+    fireEvent.click(boton(/Aplicar la escala/));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Cambiar la escala de calificación" })).getByRole("button", { name: "Aplicar el cambio" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(localStorage.getItem("cuaderno-academico-copia-escala")).toBe(copiaAntes);
+    expect(localStorage.getItem(CLAVE)).toBe("{{{ roto");
+    expect(screen.getByRole("region", { name: "Escala de calificación" }).textContent).toMatch(/0–100/);
+
+    // 2. Intentar deshacer el cambio de escala: bloqueado, no toca copia-escala ni estado
+    fireEvent.click(boton(/Volver a esos datos/));
+    fireEvent.click(boton(/Toca otra vez para volver a esos datos/));
+    expect(localStorage.getItem("cuaderno-academico-copia-escala")).toBe(copiaAntes);
+    expect(localStorage.getItem(CLAVE)).toBe("{{{ roto");
+    expect(screen.getByRole("region", { name: "Escala de calificación" }).textContent).toMatch(/0–100/);
+  });
+
+  it("en Ajustes conserva el borrador de escala ante una actualización externa, y solo lo reemplaza al descartar o si no había cambios", async () => {
+    localStorage.setItem(CLAVE, datosV2([materia("m1", "Cálculo")]));
+    await abrirApp();
+    fireEvent.click(screen.getByRole("button", { name: "Ajustes" }));
+    await screen.findByRole("heading", { level: 2, name: "Ajustes" });
+
+    // Sin borrador local: una actualización externa limpia sí actualiza los campos del formulario
+    const escala010 = { escala: { min: 0, max: 10, aprobacion: 6, decimales: 1 }, formato: CONFIG_0_5.formato };
+    const externo1 = datosV2([materia("m1", "Cálculo")], { configuracion: escala010 });
+    localStorage.setItem(CLAVE, externo1);
+    emitirStorage(CLAVE, externo1);
+    await waitFor(() => expect(screen.getByLabelText("Nota máxima de la escala").value).toBe("10"));
+    expect(screen.getByLabelText("Nota mínima para aprobar").value).toBe("6");
+
+    // Con borrador local pendiente: una actualización externa NO sobrescribe los campos que está editando
+    fireEvent.change(screen.getByLabelText("Nota mínima de la escala"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Nota máxima de la escala"), { target: { value: "7" } });
+    fireEvent.change(screen.getByLabelText("Nota mínima para aprobar"), { target: { value: "4" } });
+
+    const escala0100 = { escala: { min: 0, max: 100, aprobacion: 60, decimales: 0 }, formato: CONFIG_0_5.formato };
+    const externo2 = datosV2([materia("m1", "Cálculo")], { configuracion: escala0100 });
+    localStorage.setItem(CLAVE, externo2);
+    emitirStorage(CLAVE, externo2);
+
+    expect(await screen.findByText(/La escala activa cambió en otra pestaña/)).toBeTruthy();
+    expect(screen.getByLabelText("Nota mínima de la escala").value).toBe("1");
+    expect(screen.getByLabelText("Nota máxima de la escala").value).toBe("7");
+    expect(screen.getByLabelText("Nota mínima para aprobar").value).toBe("4");
+    expect(screen.getByRole("region", { name: "Escala de calificación" }).textContent).toMatch(/Ahora: 0–100/);
+
+    // Al descartar el borrador, adopta la escala vigente actual
+    fireEvent.click(boton(/Descartar cambios/));
+    expect(screen.getByLabelText("Nota mínima de la escala").value).toBe("0");
+    expect(screen.getByLabelText("Nota máxima de la escala").value).toBe("100");
+    expect(screen.getByLabelText("Nota mínima para aprobar").value).toBe("60");
+    expect(screen.queryByText(/La escala activa cambió en otra pestaña/)).toBeNull();
+  });
+
+  it("en Ajustes permite aplicar el borrador conservado tras una actualización externa", async () => {
+    localStorage.setItem(CLAVE, datosV2([materia("m1", "Cálculo")]));
+    await abrirApp();
+    fireEvent.click(screen.getByRole("button", { name: "Ajustes" }));
+    await screen.findByRole("heading", { level: 2, name: "Ajustes" });
+
+    fireEvent.click(boton(/^1–7$/));
+    const escala0100 = { escala: { min: 0, max: 100, aprobacion: 60, decimales: 0 }, formato: CONFIG_0_5.formato };
+    const externo = datosV2([materia("m1", "Cálculo")], { configuracion: escala0100 });
+    localStorage.setItem(CLAVE, externo);
+    emitirStorage(CLAVE, externo);
+
+    expect(await screen.findByText(/La escala activa cambió en otra pestaña/)).toBeTruthy();
+    expect(screen.getByLabelText("Nota máxima de la escala").value).toBe("7");
+
+    fireEvent.click(boton(/Aplicar la escala/));
+    await waitFor(() => expect(guardado().configuracion.escala).toEqual({ min: 1, max: 7, aprobacion: 4, decimales: 1 }));
+    expect(screen.queryByText(/La escala activa cambió en otra pestaña/)).toBeNull();
+  });
+});

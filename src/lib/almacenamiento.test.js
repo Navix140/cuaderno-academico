@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  CAMPOS_RAIZ, CLAVE_DATOS, MIGRACIONES, SCHEMA_ACTUAL, cargarDatos, claveCopia, configuracionNueva, contenidoOriginal, datosDeCopia, describirCopia, MOTIVOS_COPIA, esTextoSeguroParaArchivo, guardarCopia, guardarDatos, leerCopia, migrarAEscala, obtenerAlmacen, prepararReemplazo, serializar,
+  CAMPOS_RAIZ, CLAVE_DATOS, MIGRACIONES, SCHEMA_ACTUAL, cargarDatos, claveCopia, configuracionNueva, contenidoOriginal, datosDeCopia, describirCopia, MOTIVOS_COPIA, esTextoSeguroParaArchivo, guardarCopia, guardarDatos, leerCopia, leerDatosExternos, migrarAEscala, obtenerAlmacen, prepararReemplazo, serializar,
 } from "./almacenamiento.js";
 
 // Almacén en memoria con la misma interfaz que localStorage. `falla(clave)` simula errores al escribir.
@@ -869,5 +869,39 @@ describe("copia del cambio de escala", () => {
     guardarCopia(a, "migracion", "uno");
     guardarCopia(a, "escala", "dos");
     expect(leerCopia(a, "migracion").crudo).toBe("uno");
+  });
+});
+
+describe("leerDatosExternos", () => {
+  it("valida datos v2 limpios sin tocar el almacenamiento global", () => {
+    localStorage.clear();
+    const raw = serializar({
+      materias: [{ id: "m1", nombre: "Física", notaMinima: null, evaluaciones: [] }],
+      eventos: [],
+      configuracion: { escala: { min: 0, max: 100, aprobacion: 60, decimales: 0 }, formato: { separador: ",", mostrarEscala: true } },
+    });
+    const r = leerDatosExternos(raw);
+    expect(r.estado).toBe("ok");
+    expect(r.migrado).toBe(false);
+    expect(r.descartados).toBe(0);
+    expect(r.corregidos).toBe(0);
+    expect(r.datos.materias[0].nombre).toBe("Física");
+    expect(localStorage.getItem(CLAVE_DATOS)).toBeNull();
+  });
+
+  it("marca como protegido JSON inválido, versión futura y eliminación (null)", () => {
+    expect(leerDatosExternos(null)).toMatchObject({ estado: "protegido", razon: "eliminado" });
+    expect(leerDatosExternos("{{{ no json")).toMatchObject({ estado: "protegido", razon: "ilegible" });
+    expect(leerDatosExternos(JSON.stringify({ schemaVersion: 99, materias: [], eventos: [] }))).toMatchObject({ estado: "protegido", razon: "incompatible" });
+  });
+
+  it("detecta migraciones o saneamientos sin escribir en localStorage", () => {
+    localStorage.clear();
+    const antiguo = JSON.stringify({ materias: [{ id: "m1", nombre: "Química", notaMinima: 3, evaluaciones: [] }], eventos: [] });
+    const r = leerDatosExternos(antiguo);
+    expect(r.estado).toBe("ok");
+    expect(r.migrado).toBe(true);
+    expect(localStorage.getItem(CLAVE_DATOS)).toBeNull();
+    expect(localStorage.getItem(claveCopia("migracion"))).toBeNull();
   });
 });
