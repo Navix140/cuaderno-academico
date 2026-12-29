@@ -2,7 +2,7 @@ import { BookOpen, Plus } from "lucide-react";
 import { formatearPorcentaje } from "../../lib/calculos.js";
 import { datoDestacado, ordenarPorAtencion } from "../../lib/inicioVista.js";
 import { useConfiguracion } from "../../lib/useConfiguracion.js";
-import { C, ESTADOS, SUPERFICIE } from "../../tema.js";
+import { C, SUPERFICIE } from "../../tema.js";
 import { EstadoVacio } from "../Ilustracion.jsx";
 import { BarraProgreso, BotonPrimario, EstadoPill } from "../ui.jsx";
 

@@ -41,8 +41,9 @@ export function esFechaIsoValida(valor) {
    Saneamiento: deja los datos con una forma segura Y avisa de todo lo que cambia.
    Una limpieza nunca debe alterar información en silencio. Por eso cada función cuenta:
      - descartados: elementos que no se pueden conservar y se quitan (materias, evaluaciones o eventos).
-     - corregidos:  valores o campos que EXISTÍAN y se cambian o se pierden (una nota 99 recortada a 5,
-                    un tipo de evento desconocido, un campo que la app no conoce…).
+     - corregidos:  valores o campos que EXISTÍAN y se cambian o se pierden (un porcentaje recortado a 0–100,
+                    un tipo de evento desconocido, un campo que la app no conoce…). Las notas fuera de escala
+                    se conservan sin recortarse y se señalan aparte.
    Completar un campo que no estaba (un id nuevo, «completado: false») no cuenta: no se pierde nada.
    ============================================================ */
 const CAMPOS_MATERIA = ["id", "nombre", "notaMinima", "evaluaciones"];

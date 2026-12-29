@@ -61,7 +61,7 @@ export function PanelSemana({ hoy, res, irAFecha, onNuevoEvento, onVerCalendario
             return (
               <div key={fecha} style={{ borderTop: i === 0 ? "none" : `1px solid ${C.ruleSoft}` }}>
                 <div className="flex items-center justify-between px-4 pt-3 pb-1">
-                  <h4 style={{ color: dias === 0 ? C.pine : C.inkSoft, ...fuente }} className="text-xs font-semibold uppercase tracking-wider first-letter:uppercase">{etiquetaDia(fecha, hoy)}</h4>
+                  <h4 style={{ color: dias === 0 ? C.pine : C.inkSoft, ...fuente }} className="text-xs font-semibold uppercase tracking-wider">{etiquetaDia(fecha, hoy)}</h4>
                   {dias >= 2 && <span style={{ background: ESTADOS.sin_datos.bg, color: ESTADOS.sin_datos.fg, ...fuente }} className="text-xs rounded-full px-2 py-0.5">{cuandoRelativo(fecha, hoy)}</span>}
                 </div>
                 {lista.map((e) => <Fila key={e.id} e={e} onClick={() => irAFecha(e.fecha)} onAlternar={() => onAlternarEvento(e.id)} />)}

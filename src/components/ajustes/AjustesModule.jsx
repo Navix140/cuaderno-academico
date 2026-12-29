@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { analizarCambio, cambiaElSentidoDeLasNotas, escalasIguales, sugerirAprobacion } from "../../lib/cambioEscala.js";
 import { describirCopia } from "../../lib/almacenamiento.js";
-import { ESCALA_PREDETERMINADA, MAX_DECIMALES, SEPARADORES, crearFormateador, validarEscala } from "../../lib/escala.js";
+import { MAX_DECIMALES, SEPARADORES, crearFormateador, validarEscala } from "../../lib/escala.js";
 import { fmtFechaLarga, isoLocal } from "../../lib/fechas.js";
 import { useConfirmar } from "../../lib/useConfirmar.js";
 import { C, SUPERFICIE } from "../../tema.js";
@@ -172,7 +172,7 @@ export function AjustesModule({ materias, configuracion, copiaEscala, onAplicar,
           <h3 style={titulo} className="text-lg">Escala de calificación</h3>
           <p style={{ ...fuente, color: C.inkSoft }} className="text-sm mt-0.5">
             Ahora: <strong style={{ color: C.ink }}>{fmtActual.rango}</strong>, se aprueba con {fmtActual.notaSola(actual.aprobacion)}.
-            Un 0.0 puede ser una nota válida; lo que no puede ser la mínima de la escala es la nota para aprobar.
+            La nota mínima de la escala ({fmtActual.minimo}) puede ser una nota válida; lo que no puede ser igual a la mínima es la nota para aprobar.
           </p>
         </div>
 

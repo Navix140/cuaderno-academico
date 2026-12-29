@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { aplicarCambio, analizarCambio, claveNota } from "../../lib/cambioEscala.js";
-import { crearFormateador } from "../../lib/escala.js";
+import { crearFormateador, estaEnEscala } from "../../lib/escala.js";
 import { C } from "../../tema.js";
 import { Dialogo } from "../Dialogo.jsx";
 import { BotonPrimario, BotonSecundario, inputStyle } from "../ui.jsx";
@@ -69,7 +69,7 @@ export function DialogoCambioEscala({ materias, escalaActual, escalaNueva, forma
                   <td className="py-1 pr-2">{e.materiaNombre} · {e.evaluacionNombre}</td>
                   <td className="tabular-nums pr-2">{antes.valor(e.nota)}</td>
                   <td className="tabular-nums pr-2">{despues.valor(e.convertida)}</td>
-                  <td className="tabular-nums">{despues.valor(e.nota)}{e.nota < escalaNueva.min || e.nota > escalaNueva.max ? " (no cabe)" : ""}</td>
+                  <td className="tabular-nums">{despues.valor(e.nota)}{!estaEnEscala(e.nota, escalaNueva) ? " (no cabe)" : ""}</td>
                 </tr>
               ))}
             </tbody>

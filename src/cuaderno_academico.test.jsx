@@ -1028,6 +1028,39 @@ describe("ajustes: escala de calificación", () => {
     expect(screen.getByText("8.8")).toBeTruthy();
   });
 
+  it("el texto explicativo de la nota mínima refleja dinámicamente la escala activa (0–5, 1–5 y 0–100)", async () => {
+    localStorage.setItem(CLAVE, datosV2([]));
+    await abrirAjustes();
+    const region = () => screen.getByRole("region", { name: "Escala de calificación" }).textContent;
+    expect(region()).toContain("La nota mínima de la escala (0.0) puede ser una nota válida; lo que no puede ser igual a la mínima es la nota para aprobar.");
+
+    cleanup();
+    localStorage.setItem(CLAVE, datosV2([], { configuracion: CONFIG_1_5 }));
+    await abrirAjustes();
+    expect(region()).toContain("La nota mínima de la escala (1.0) puede ser una nota válida; lo que no puede ser igual a la mínima es la nota para aprobar.");
+
+    cleanup();
+    localStorage.setItem(CLAVE, datosV2([], { configuracion: { escala: ESCALA_0_100, formato: { separador: ",", mostrarEscala: true } } }));
+    await abrirAjustes();
+    expect(region()).toContain("La nota mínima de la escala (0) puede ser una nota válida; lo que no puede ser igual a la mínima es la nota para aprobar.");
+  });
+
+  it("la vista previa de cambio de escala usa estaEnEscala: marca notas fuera de rango y tolera ruido de coma flotante", async () => {
+    localStorage.setItem(CLAVE, datosV2([
+      materia([
+        ev("a", 50, 0.5),             // fuera de 1.0–5.0
+        ev("b", 50, 1 - 1e-10),       // ligeramente bajo 1.0, pero dentro de la tolerancia de estaEnEscala
+      ]),
+    ]));
+    await abrirAjustes();
+    fireEvent.click(boton(/^1\.0–5\.0$/));
+    aplicar();
+    const d = await dialogo();
+    const filas = within(d).getAllByRole("row");
+    expect(filas[1].textContent).toContain("(no cabe)");
+    expect(filas[2].textContent).not.toContain("(no cabe)");
+  });
+
   it("la sugerencia automática de aprobación respeta los decimales permitidos", async () => {
     localStorage.setItem(CLAVE, datosV2([], { configuracion: { escala: { min: 0, max: 7, aprobacion: 4, decimales: 1 }, formato: CONFIG_0_5.formato } }));
     await abrirAjustes();
@@ -1735,6 +1768,22 @@ describe("Inicio: hoy y esta semana, materias y acciones rápidas", () => {
     guardarTodo([materia("a", "Física", [ev("x", 100)])], []);
     await abrirApp();
     expect(screen.getByRole("button", { name: /Cómo usar tu cuaderno/ }).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("el ejemplo del simulador en la guía se adapta a la escala, decimales y separador configurados", async () => {
+    localStorage.setItem(CLAVE, datosV2([], { configuracion: CONFIG_0_5 }));
+    await abrirApp();
+    expect(screen.getByText(/¿qué pasa si saco 4\.0\?/)).toBeTruthy();
+
+    cleanup();
+    localStorage.setItem(CLAVE, datosV2([], {
+      configuracion: {
+        escala: { min: 0, max: 10, aprobacion: 6, decimales: 2 },
+        formato: { separador: ",", mostrarEscala: true },
+      },
+    }));
+    await abrirApp();
+    expect(screen.getByText(/¿qué pasa si saco 8,00 \/ 10\?/)).toBeTruthy();
   });
 
   it("sin materias ni eventos ofrece crear la primera de cada una", async () => {

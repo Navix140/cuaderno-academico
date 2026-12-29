@@ -12,7 +12,7 @@ export function Saludo({ hoy, frase, onNuevaMateria, onNuevoEvento }) {
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-xs font-medium uppercase tracking-wider first-letter:uppercase">{fechaConDia(hoy)}</p>
+        <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-xs font-medium uppercase tracking-wider">{fechaConDia(hoy)}</p>
         <h2 style={{ fontFamily: "'Source Serif 4', serif", color: C.ink }} className="text-3xl mt-1 tracking-tight">{saludo}</h2>
         <p style={{ color: C.inkSoft, fontFamily: "Inter, sans-serif" }} className="text-sm mt-1">{frase}</p>
       </div>
