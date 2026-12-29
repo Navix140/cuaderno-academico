@@ -14,7 +14,8 @@
 // COPIAS DE SEGURIDAD — qué se conserva:
 //  Hay una clave por motivo ("migracion", "saneamiento", "reemplazo", "escala"). CADA MOTIVO CONSERVA
 //  ÚNICAMENTE LA COPIA MÁS RECIENTE: una segunda situación del mismo tipo reemplaza a la anterior.
-//  Un historial de copias y una pantalla para recuperarlas quedan para la Etapa 7.
+//  Un historial de copias y una pantalla para recuperarlas quedan previstos para una etapa futura
+//  de la hoja de ruta oficial (ver docs/HOJA_DE_RUTA.md).
 import { SEED_MATERIAS, analizarConfiguracion, analizarEventos, analizarMaterias } from "./datos.js";
 import { CONFIGURACION_PREDETERMINADA, ESCALA_PREDETERMINADA, FORMATO_PREDETERMINADO, comoNota } from "./escala.js";
 

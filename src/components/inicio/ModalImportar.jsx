@@ -60,7 +60,9 @@ export function ModalImportar({ pendiente, actual, escalaActual, configuracionAc
 
       {pendiente.ignorados > 0 && (
         <p style={{ color: C.highlightText, ...fuente }} className="text-sm">
-          Se omitieron {contar(pendiente.ignorados, "elemento", "elementos")} que no eran válidos.
+          {pendiente.ignorados === 1
+            ? "Se omitió 1 elemento que no era válido."
+            : `Se omitieron ${pendiente.ignorados} elementos que no eran válidos.`}
         </p>
       )}
 
