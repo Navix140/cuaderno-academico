@@ -1,54 +1,53 @@
 # Visión del producto — Cuaderno Académico
 
-> Documento elaborado en la **Etapa 0** (auditoría técnica y funcional sobre el commit `19ec821`).
+**Cuaderno Académico — Tu vida académica, en un solo lugar.**
+
+> Actualizado tomando como referencia `main` en el commit `b5c46fc` (que integra `db0a61d`, `v0.1.0`, Etapa 1 en curso). Los cambios de los bloques 4B.1, 4B.2 y 4B.3 permanecen locales y aún no están integrados en `main`.
 
 ## 1. Propósito
 
-**Cuaderno Académico** es una aplicación web diseñada para **centralizar la vida académica del estudiante universitario en Latinoamérica** en un solo lugar, clara, confiable y adaptable a los distintos sistemas de calificación de la región.
+**Cuaderno Académico** es una aplicación web pensada para **centralizar la vida académica del estudiante universitario en Latinoamérica** en un solo lugar, de forma útil, sencilla, confiable y sostenible a largo plazo.
 
-En su estado actual (`v0.1.0`), resuelve dos necesidades concretas del día a día:
-1. Calcular con precisión cómo va cada materia y qué nota se necesita para aprobar según la estructura real de evaluaciones y la escala de la institución.
-2. Organizar exámenes, parciales, talleres, entregas y otras actividades académicas en un calendario mensual y en una agenda semanal.
+En su versión actual (`v0.1.0`), resuelve de manera sólida las necesidades inmediatas de:
+1. Calcular con precisión el estado de cada materia y qué nota se necesita para aprobar según la estructura real de evaluaciones y la escala configurada por la institución.
+2. Simular escenarios básicos antes de presentar evaluaciones pendientes.
+3. Organizar exámenes, parciales, talleres, entregas y otras actividades en un calendario mensual y en una agenda semanal.
+4. Proteger la información local del estudiante mediante versionado, respaldos JSON, recuperación ante daños y sincronización segura entre pestañas del mismo navegador.
 
 ## 2. Identidad y principios de producto
 
-A partir del código, la documentación existente (`README.md`, `src/tema.js`, `src/lib/*`) y el historial de commits, la identidad del producto se apoya en estos pilares:
-
-- **Calma y claridad sobre complejidad:** lenguaje cercano en español, estética de papel crema (`#F1EFE5`) y verde pino (`#2F5D45`), tipografías `Source Serif 4` e `Inter`, y foco en responder una pregunta clave sin saturar la pantalla (*«¿qué tengo hoy?»* y *«¿cuánto necesito para aprobar?»*).
-- **Adaptabilidad a Latinoamérica:** la escala de calificación no está fija. Soporta esquemas habituales de la región (0.0–5.0, 1.0–5.0, 0–10, 0–100, 1–7) y escalas personalizadas, además de separador decimal por punto o coma.
-- **Respeto absoluto por los datos del estudiante:** la aplicación nunca recorta notas en silencio, nunca sobrescribe datos ilegibles sin autorización, versiona el esquema (`schemaVersion`) y exige copia previa antes de migrar, sanear, reemplazar o cambiar de escala.
-- **Local-first hoy, sincronizable mañana:** funciona 100 % en el navegador sin cuentas ni backend; el respaldo JSON permite portar los datos entre dispositivos mientras se construye la infraestructura futura.
-- **Accesibilidad y móvil real:** contraste verificado automáticamente (≥ 4.5:1 en la paleta), objetivos táctiles de 44 px en dispositivos `pointer: coarse`, navegación inferior en móvil y respeto por `prefers-reduced-motion`.
-- **Evolución incremental y controlada:** no se construyen todas las capacidades de golpe; cada etapa consolida la anterior preservando lo que ya funciona y está probado.
+- **Identidad unificada:** *Cuaderno Académico — Tu vida académica, en un solo lugar.*
+- **Calma y claridad sobre complejidad:** lenguaje cercano en español, estética de papel crema (`#F1EFE5`) y verde pino (`#2F5D45`), tipografías `Source Serif 4` e `Inter`, y foco en responder sin ruido visual *«¿qué tengo hoy?»* y *«¿cuánto necesito para aprobar?»*.
+- **Adaptabilidad a Latinoamérica:** la escala de calificación es configurable (`0.0–5.0`, `1.0–5.0`, `0–10`, `0–100`, `1–7` o personalizada), con separador decimal por punto o coma y opción para mostrar la escala junto a la nota.
+- **Respeto absoluto por los datos del estudiante:** nunca recorta notas en silencio, no muestra proyecciones engañosas cuando los porcentajes superan el 100 %, no sobrescribe datos dañados sin permiso, exige copia previa antes de migrar/sanear/reemplazar/cambiar escala y no descarta silenciosamente borradores de escala ni cambios locales ante conflictos entre pestañas.
+- **Local-first hoy, multi-dispositivo mañana:** opera 100 % en el navegador sin cuentas ni backend; el respaldo JSON permite portar los datos entre dispositivos mientras se preparan etapas futuras.
+- **Accesibilidad y experiencia móvil:** contraste verificado automáticamente (≥ 4.5:1), objetivos táctiles de 44 px en dispositivos `pointer: coarse`, navegación inferior en móvil, respeto por `prefers-reduced-motion` y diálogos con contención y restauración del foco.
+- **Evolución incremental:** cada etapa consolida la anterior sin romper cuadernos existentes ni adelantar arquitectura innecesaria.
 
 ## 3. Público objetivo
 
-- **Principal:** estudiantes universitarios de Latinoamérica que necesitan hacer seguimiento continuo de sus materias, calificaciones y entregas en cualquier sistema de calificación numérico.
-- **Contexto de uso:** uso frecuente tanto en computador (planificación y registro de notas) como en teléfonos y tablets (consulta rápida del día, marcar entregas y simular escenarios antes de un examen).
+- **Principal:** estudiantes universitarios de Latinoamérica que requieren hacer seguimiento continuo de materias, calificaciones, simulaciones y entregas bajo cualquier sistema numérico de calificación.
+- **Contexto de uso:** escritorio (planificación y registro detallado de evaluaciones) y teléfonos/tablets (consulta rápida del día, marcar actividades completadas y revisar qué se necesita para aprobar).
 
-## 4. Visión a largo plazo
+## 4. Capacidades actuales vs. visión a largo plazo
 
-Funciones previstas para incorporarse progresivamente ( **no implementadas actualmente**, salvo lo indicado en [ESTADO_ACTUAL.md](./ESTADO_ACTUAL.md)):
+Las funciones futuras listadas abajo **no están implementadas todavía** en `v0.1.0`; su secuencia oficial se detalla en [HOJA_DE_RUTA.md](./HOJA_DE_RUTA.md).
 
-| Área | Objetivo a largo plazo | Estado actual (`v0.1.0`) |
+| Área | Estado actual (`v0.1.0`, `main` `b5c46fc`) | Visión a largo plazo |
 | --- | --- | --- |
-| **Semestres y periodos** | Organizar materias por periodo/semestre, historial académico y promedio ponderado por créditos. | No implementado (todas las materias viven en una lista plana). |
-| **Materias y calificaciones** | Evaluaciones flexibles, créditos, edición completa, notas mínimas propias y cálculo confiable. | Implementado de forma parcial (sin créditos, sin renombrar materia, sin promedio general). |
-| **Simuladores de notas** | Simulación por materia y escenarios multi-evaluación / proyección de semestre. | Simulador básico por materia (un solo valor para todo el porcentaje pendiente). |
-| **Calendario académico** | Vista mensual, agenda, filtros, recurrencia, feriados y vínculo con materias/evaluaciones. | Implementado (mes + agenda + completado, **sin** vínculo a materias ni filtros). |
-| **Tareas, actividades y entregas** | Gestión dedicada de pendientes, subtareas, prioridades y estado vinculado a materias. | Parcial (solo como eventos de calendario marcables como completados). |
-| **Apuntes y material de estudio** | Notas de clase, recursos y adjuntos organizados por materia. | No implementado. |
-| **Objetivos y progreso académico** | Metas de nota/promedio, avance de carrera y métricas de rendimiento. | No implementado. |
-| **Cuentas y sincronización** | Autenticación, respaldo en la nube y sincronización multi-dispositivo con soporte offline. | No implementado (solo `localStorage` + exportación/importación JSON manual). |
+| **Materias y evaluaciones** | Implementado: crear, **renombrar** (sin duplicados contra otras materias), eliminar; nota mínima propia o general; evaluaciones ilimitadas; bloqueo de proyecciones si distribución > 100 % (`revisar_porcentajes`). | Semestres/periodos, créditos, promedio ponderado y estado histórico de materias. |
+| **Escala y formato** | Implementado: escala configurable (`0..4` decimales), sugerencia redondeada, asistente de conversión/conservación, reversión con copia y protección del borrador en Ajustes. | Referencia histórica por periodo si se cierra un semestre. |
+| **Simuladores** | Implementado: simulador básico en vivo por materia (un valor para todo el porcentaje pendiente). | Simuladores multi-evaluación y proyección de promedio semestral. |
+| **Calendario** | Implementado: vista mensual, agenda, completados y validación real de fechas (incluidos bisiestos). Sin vínculo con materias ni filtros. | Vínculo con materias/evaluaciones, filtros, búsqueda y recordatorios. |
+| **Tareas, apuntes y progreso** | Parcial: solo eventos marcables como completados. Sin tareas dedicadas, apuntes ni objetivos. | Centralización académica y asistente de planificación/objetivos. |
+| **Sincronización y cuentas** | **Solo entre pestañas del mismo navegador** (`storage` + detección de conflictos). **No** hay cuentas, nube ni sincronización entre dispositivos (respaldo JSON manual). | Cuentas de usuario, almacenamiento en la nube y sincronización multi-dispositivo. |
+| **PWA y móvil** | Responsive y táctil (`44 px`, `16 px` en campos). Sin manifest ni service worker. | Instalabilidad, experiencia offline completa y mejoras continuas de accesibilidad. |
 
-## 5. Criterios de éxito para el producto
+## 5. Nota sobre tecnologías futuras
 
-1. **Exactitud matemática y cero pérdida silenciosa de datos** como requisito innegociable.
-2. **Arquitectura modular**: lógica de dominio desacoplada de React y cubierta por pruebas automáticas en cada etapa.
-3. **Valor real en cada entrega**: cada etapa debe poder desplegarse y usarse sin romper cuadernos existentes (migraciones seguras).
-4. **Escalabilidad gradual**: pasar de `localStorage` a un almacenamiento estructurado y sincronización en la nube únicamente cuando el modelo de datos y los flujos base estén maduros.
+La evaluación de una posible arquitectura con **React 18, Vite, Tailwind CSS, Rust, Axum, Tokio, PostgreSQL y SQLx** está **aplazada**. No existe una migración en curso y esta alternativa no representa una decisión de implementación aprobada.
 
-## 6. Aspectos no verificados en esta auditoría
+## 6. Aspectos no verificables en el repositorio
 
-- No existen en el repositorio métricas de uso, investigación de usuarios, modelo de negocio ni definición de proveedores cloud/auth. Esas decisiones siguen abiertas para etapas posteriores.
+- No existen métricas de uso, investigación con usuarios ni modelo de negocio definidos dentro del repositorio.
 - No se verificó en línea el estado de la demo en `https://cuaderno-academico.vercel.app`.
