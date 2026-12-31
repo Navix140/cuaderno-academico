@@ -106,7 +106,7 @@ En la escala predeterminada 0.0–5.0 los cortes del 60 % y el 80 % son 3.0 y 4.
 
 ## Requisitos
 
-- [Node.js](https://nodejs.org/) 18 o superior (incluye `npm`).
+- [Node.js](https://nodejs.org/) `22.22.2+` (línea 22), `24.15.0+` (línea 24) o `26+` (incluye `npm`).
 - Conexión a internet para cargar las tipografías; sin ella la aplicación funciona con las fuentes del sistema.
 
 ## Instalación y ejecución
